@@ -122,10 +122,6 @@ class FakeRemote implements RemoteVaultStore {
   Future<void> putBackupIndex(String uid, BackupIndexEntry entry) async {}
   @override
   Future<List<BackupIndexEntry>> listBackups(String uid) async => [];
-  @override
-  Future<void> deleteBackupIndex(String uid, String backupId) async {}
-  @override
-  Future<void> deleteAllUserData(String uid) async => records.clear();
 }
 
 class Device {

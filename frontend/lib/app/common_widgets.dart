@@ -7,6 +7,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/clipboard/clipboard_service.dart';
+import '../core/util/user_errors.dart';
 import '../features/security_health/domain/password_strength.dart';
 import '../features/settings/settings_controller.dart';
 import 'lock_guard.dart';
@@ -367,7 +368,7 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
 void showError(BuildContext context, Object error) {
   if (!context.mounted) return;
   HapticFeedback.heavyImpact();
-  showToast(context, '$error', icon: Icons.error_outline_rounded, error: true);
+  showToast(context, userMessage(error), icon: Icons.error_outline_rounded, error: true);
 }
 
 void showInfo(BuildContext context, String message) {

@@ -89,7 +89,7 @@ class WelcomeScreen extends ConsumerWidget {
                                 Icon(Icons.lock_outline_rounded, size: 12, color: c.textFaint),
                                 const SizedBox(width: Space.xs + 2),
                                 Text(
-                                  'XChaCha20-Poly1305 · Argon2id · zero knowledge',
+                                  'End-to-end encrypted · Zero knowledge',
                                   style: context.t.labelSmall?.copyWith(color: c.textFaint),
                                 ),
                               ],

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/providers.dart';
 import '../../../app/ui/backdrops.dart';
@@ -240,7 +241,7 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
       HapticFeedback.heavyImpact();
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = userMessage(e);
           _errorTick++;
           _code.clear();
         });

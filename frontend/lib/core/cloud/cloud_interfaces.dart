@@ -217,10 +217,6 @@ abstract interface class RemoteVaultStore {
 
   Future<void> putBackupIndex(String uid, BackupIndexEntry entry);
   Future<List<BackupIndexEntry>> listBackups(String uid);
-  Future<void> deleteBackupIndex(String uid, String backupId);
-
-  /// Deletes every document under the user (account deletion).
-  Future<void> deleteAllUserData(String uid);
 }
 
 enum ObjectKind { attachment, backup }

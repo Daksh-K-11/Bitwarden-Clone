@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/providers.dart';
 import '../../../core/db/database.dart';
@@ -29,7 +30,7 @@ class ConflictsScreen extends ConsumerWidget {
       body: conflicts.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) =>
-            EmptyState(icon: Icons.error_outline_rounded, title: 'Could not load conflicts', message: '$e'),
+            EmptyState(icon: Icons.error_outline_rounded, title: 'Could not load conflicts', message: userMessage(e)),
         data: (list) {
           if (list.isEmpty || keys == null) {
             return const EmptyState(

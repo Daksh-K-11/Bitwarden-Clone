@@ -44,7 +44,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
       if (!raw.toLowerCase().startsWith('otpauth://')) {
         setState(
           () => _error = raw.toLowerCase().startsWith('otpauth-migration://')
-              ? 'Google Authenticator export codes are not supported yet. Add accounts individually.'
+              ? 'Bulk export codes from other authenticator apps are not supported yet. Add accounts one by one.'
               : 'This QR code is not an authenticator setup code.',
         );
         continue;

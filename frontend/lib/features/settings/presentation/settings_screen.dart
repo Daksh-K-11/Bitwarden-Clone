@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/lock_guard.dart';
 import '../../../app/providers.dart';
@@ -92,7 +93,7 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           unlock.when(
             loading: () => const SettingsTile(icon: Icons.hourglass_empty_rounded, title: 'Checking this device…'),
-            error: (e, _) => SettingsTile(icon: Icons.error_outline_rounded, title: '$e'),
+            error: (e, _) => SettingsTile(icon: Icons.error_outline_rounded, title: userMessage(e)),
             data: (d) {
               final (opts, bio) = d;
               return Column(
@@ -195,7 +196,7 @@ class SettingsScreen extends ConsumerWidget {
           SettingsSwitch(
             icon: Icons.travel_explore_rounded,
             title: 'Breach checks',
-            subtitle: 'Have I Been Pwned · only a 5-character hash prefix is sent',
+            subtitle: 'Checks known breaches · your passwords never leave this device',
             value: st.breachCheckEnabled,
             onChanged: (v) => set((s) => s.copyWith(breachCheckEnabled: v)),
           ),
@@ -437,7 +438,7 @@ class SettingsScreen extends ConsumerWidget {
     final pin = await showPinSheet(
       context,
       title: 'Choose an app PIN',
-      message: 'A quick way to unlock on this device. It turns itself off after 5 wrong tries.',
+      message: 'Use 6 to 12 digits. It turns itself off after 5 wrong tries.',
     );
     if (pin == null || !context.mounted) return;
     final again = await showPinSheet(

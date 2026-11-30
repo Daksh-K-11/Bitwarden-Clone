@@ -357,7 +357,7 @@ Future<String?> showPinSheet(
   BuildContext context, {
   required String title,
   String? message,
-  int minLength = 4,
+  int minLength = 6,
   int maxLength = 12,
   String confirm = 'Continue',
 }) => showAppSheet<String>(

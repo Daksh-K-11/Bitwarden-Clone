@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
@@ -58,7 +59,8 @@ class DevicesScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Devices')),
       body: devices.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptyState(icon: Icons.cloud_off_rounded, title: 'Could not load devices', message: '$e'),
+        error: (e, _) =>
+            EmptyState(icon: Icons.cloud_off_rounded, title: 'Could not load devices', message: userMessage(e)),
         data: (d) {
           final (list, myId) = d;
           if (user == null) {

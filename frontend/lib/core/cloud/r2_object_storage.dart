@@ -50,7 +50,10 @@ class R2ObjectStorage implements ObjectStorage {
       return res.data!;
     } on DioException catch (e) {
       final code = e.response?.statusCode ?? 0;
-      throw ObjectStorageException('Storage broker error ($code)', retryable: code == 0 || code >= 500 || code == 429);
+      throw ObjectStorageException(
+        code == 0 ? 'Files could not sync - no connection' : 'Files could not sync - will retry',
+        retryable: code == 0 || code >= 500 || code == 429,
+      );
     }
   }
 
@@ -119,7 +122,7 @@ class R2ObjectStorage implements ObjectStorage {
 
 class UnavailableObjectStorage implements ObjectStorage {
   const UnavailableObjectStorage();
-  Never _no() => throw const ObjectStorageException('Cloud storage is not configured', retryable: false);
+  Never _no() => throw const ObjectStorageException('Cloud file storage is unavailable', retryable: false);
   @override
   bool get available => false;
   @override

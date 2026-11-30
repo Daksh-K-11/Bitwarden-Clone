@@ -217,7 +217,9 @@ class UnlockService {
   }
 
   Future<void> enablePin(VaultKeys keys, String pin) async {
-    if (!RegExp(r'^\d{4,12}$').hasMatch(pin)) throw ArgumentError('PIN must be 4-12 digits');
+    // 6+ digits: an attacker who extracts the wrapped blob from a rooted
+    // device can bypass the attempt limit, so the PIN space itself matters.
+    if (!RegExp(r'^\d{6,12}$').hasMatch(pin)) throw ArgumentError('PIN must be 6-12 digits');
     final kdf = KdfParams.fromPreset(KdfPreset.standard, crypto.randomBytes(KdfParams.saltLength));
     final pinKey = await _pinKey(pin, kdf);
     try {

@@ -82,5 +82,5 @@ class KdfParams {
     return params;
   }
 
-  String describe() => 'Argon2id, ${memLimitKiB ~/ 1024} MiB, $opsLimit iterations';
+  String describe() => 'Memory-hard key protection · ${memLimitKiB ~/ 1024} MB · $opsLimit passes';
 }

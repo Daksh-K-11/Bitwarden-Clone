@@ -118,7 +118,7 @@ class AppDatabase extends _$AppDatabase {
         final version = db.select('PRAGMA cipher_version;');
         if (version.isEmpty) {
           // Refuse to run on a non-encrypting SQLite build.
-          throw StateError('SQLCipher is not available');
+          throw StateError('Encrypted storage is unavailable on this device');
         }
         db.execute('PRAGMA cipher_memory_security = ON;');
         db.execute('PRAGMA secure_delete = ON;');

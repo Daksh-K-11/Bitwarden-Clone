@@ -139,12 +139,15 @@ class SecurityChannel(
                 clearTask = null
                 val hash = ourClipSha256 ?: return@Runnable
                 val r = clearClipboardIfMatches(hash, force = true)
-                Log.i(LOG_TAG, "clipboard auto-clear: $r")
+                if (isDebuggable()) Log.i(LOG_TAG, "clipboard auto-clear: $r")
             }
             clearTask = task
             mainHandler.postDelayed(task, clearAfterMs.toLong())
         }
     }
+
+    private fun isDebuggable(): Boolean =
+        (activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     private fun sha256Hex(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))

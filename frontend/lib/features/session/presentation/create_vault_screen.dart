@@ -188,7 +188,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               if (_busy) ...[
                 const SizedBox(height: 10),
                 Text(
-                  'Deriving your keys with Argon2id…',
+                  'Securing your vault - this takes a moment…',
                   textAlign: TextAlign.center,
                   style: context.t.bodySmall,
                 ).animate().fadeIn(),

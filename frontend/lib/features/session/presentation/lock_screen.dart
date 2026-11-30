@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/lock_guard.dart';
 import '../../../app/providers.dart';
@@ -90,7 +91,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         _ => 'Biometric unlock failed (${e.message ?? e.code.name}).',
       };
     } catch (e) {
-      _error = '$e';
+      _error = userMessage(e);
     } finally {
       _ctrl.clear();
       if (mounted) {

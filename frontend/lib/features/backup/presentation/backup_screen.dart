@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/lock_guard.dart';
 import '../../../app/providers.dart';
@@ -87,7 +88,11 @@ class BackupScreen extends ConsumerWidget {
             ),
             error: (e, _) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.page),
-              child: InfoBanner(icon: Icons.error_outline_rounded, color: c.danger, text: 'Could not list backups: $e'),
+              child: InfoBanner(
+                icon: Icons.error_outline_rounded,
+                color: c.danger,
+                text: 'Could not list backups. ${userMessage(e)}',
+              ),
             ),
             data: (list) => list.isEmpty
                 ? const SizedBox.shrink()

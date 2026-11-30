@@ -176,7 +176,7 @@ class SecurityScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Have I Been Pwned', style: context.t.titleSmall),
+                            Text('Breach check', style: context.t.titleSmall),
                             const SizedBox(height: 2),
                             Text(
                               breachCtrl.running

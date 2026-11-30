@@ -232,25 +232,4 @@ class FirestoreRemoteVaultStore implements RemoteVaultStore {
       );
     }).toList();
   }
-
-  @override
-  Future<void> deleteBackupIndex(String uid, String backupId) => _backups(uid).doc(backupId).delete();
-
-  // ---------------------------------------------------------------- deletion
-
-  @override
-  Future<void> deleteAllUserData(String uid) async {
-    for (final col in [_records(uid), _devices(uid), _backups(uid), _user(uid).collection('meta')]) {
-      while (true) {
-        final page = await col.limit(400).get();
-        if (page.docs.isEmpty) break;
-        final batch = _fs.batch();
-        for (final d in page.docs) {
-          batch.delete(d.reference);
-        }
-        await batch.commit();
-      }
-    }
-    await _user(uid).delete();
-  }
 }

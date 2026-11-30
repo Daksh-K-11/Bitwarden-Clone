@@ -47,7 +47,11 @@ Future<CloudConfig> initCloud() async {
     } catch (e) {
       Log.w('cloud', 'App Check activation failed (${e.runtimeType})');
     }
-    return CloudConfig(firebaseReady: true, apiBaseUrl: kApiBaseUrl);
+    // Release builds only talk to the server over HTTPS; a plain-HTTP
+    // address (fine for the LAN dev server) disables cloud sign-in instead.
+    final api = kReleaseMode && !kApiBaseUrl.startsWith('https://') ? '' : kApiBaseUrl;
+    if (api.isEmpty && kApiBaseUrl.isNotEmpty) Log.w('cloud', 'Refusing non-HTTPS server address in release');
+    return CloudConfig(firebaseReady: true, apiBaseUrl: api);
   } catch (e) {
     Log.e('cloud', 'Firebase init failed', e);
     return const CloudConfig.offline();

@@ -45,7 +45,7 @@ class FirebaseAuthRepository implements AuthRepository {
     if (e.type == DioExceptionType.connectionError ||
         e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
-      throw const CloudAuthException('network', 'Could not reach the Citadel server. Check your connection.');
+      throw const CloudAuthException('network', 'No connection. Check your internet and try again.');
     }
     throw CloudAuthException('${e.response?.statusCode ?? 'error'}', 'Something went wrong. Please try again.');
   }
@@ -86,9 +86,9 @@ class FirebaseAuthRepository implements AuthRepository {
       return _map(_auth.currentUser)!;
     } on FirebaseAuthException catch (e) {
       throw CloudAuthException(e.code, switch (e.code) {
-        'network-request-failed' => 'No network connection.',
-        'configuration-not-found' => 'Firebase Authentication is not enabled for this project yet.',
-        _ => 'Sign-in failed (${e.code}).',
+        'network-request-failed' => 'No connection. Check your internet and try again.',
+        'too-many-requests' => 'Too many attempts. Please wait a moment.',
+        _ => 'Sign-in is temporarily unavailable. Please try again.',
       });
     }
   }
