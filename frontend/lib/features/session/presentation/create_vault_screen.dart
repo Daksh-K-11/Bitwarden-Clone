@@ -63,8 +63,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(),
-      body: AuroraBackground(
-        intensity: 0.7,
+      body: ScreenBackground(
         child: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
@@ -84,7 +83,6 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               ).enter(2),
               const SizedBox(height: Space.xl),
               Panel(
-                glass: true,
                 padding: const EdgeInsets.all(Space.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,7 +127,6 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
               const SizedBox(height: Space.md),
               InfoBanner(
                 icon: Icons.lightbulb_outline_rounded,
-                color: c.accent2,
                 text: 'Tip: 5-6 random words make a strong passphrase.',
               ).enter(4),
               const SizedBox(height: Space.md),
@@ -178,7 +175,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
                 ),
               ),
               const SizedBox(height: Space.xl),
-              GradientButton(label: 'Create my vault', icon: Icons.lock_rounded, busy: _busy, onPressed: _create),
+              PrimaryButton(label: 'Create my vault', icon: Icons.lock_rounded, busy: _busy, onPressed: _create),
               if (_busy) ...[
                 const SizedBox(height: 10),
                 Text(

@@ -44,7 +44,7 @@ class _AuthScaffold extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
-    this.icon = Icons.mail_rounded,
+    this.icon = Icons.mail_outline_rounded,
   });
   final String title;
   final String subtitle;
@@ -53,26 +53,26 @@ class _AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    extendBodyBehindAppBar: true,
     appBar: AppBar(),
-    body: AuroraBackground(
-      intensity: 0.7,
+    body: ScreenBackground(
       child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
-          physics: const BouncingScrollPhysics(),
-          children: [
-            Center(child: VaultEmblem(size: 78, icon: icon)).enter(0),
-            Text(title, textAlign: TextAlign.center, style: context.t.headlineMedium).enter(1),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.c.textMuted, height: 1.45),
-            ).enter(2),
-            const SizedBox(height: 26),
-            for (var i = 0; i < children.length; i++) children[i].enter(3 + i),
-          ],
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(Space.xl, Space.sm, Space.xl, Space.xxl),
+              children: [
+                Align(alignment: Alignment.centerLeft, child: IconBadge(icon, size: 44)),
+                const SizedBox(height: Space.lg),
+                Text(title, style: context.t.headlineMedium),
+                const SizedBox(height: Space.sm),
+                Text(subtitle, style: context.t.bodyMedium?.copyWith(color: context.c.textMuted)),
+                const SizedBox(height: Space.xl + 4),
+                ...children,
+              ],
+            ),
+          ),
         ),
       ),
     ),
@@ -125,7 +125,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
     final c = context.c;
     return _AuthScaffold(
       title: widget.purpose == AuthPurpose.connect ? 'Sync this vault' : 'Continue with email',
-      subtitle: "We'll email you a 6-digit code. No account password - your master password is the only one you need.",
+      subtitle: "We'll send a 6-digit code. There is no account password to remember.",
       children: [
         TextField(
           controller: _email,
@@ -136,36 +136,28 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
           autocorrect: false,
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _send(),
-          style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-          decoration: InputDecoration(
+          style: context.t.bodyLarge,
+          decoration: const InputDecoration(
+            labelText: 'Email',
             hintText: 'you@example.com',
-            prefixIcon: Icon(Icons.alternate_email_rounded, color: c.textMuted),
+            prefixIcon: Icon(Icons.alternate_email_rounded, size: 20),
           ),
         ),
         const SizedBox(height: 16),
-        GradientButton(
-          label: 'Send code',
-          icon: Icons.arrow_forward_rounded,
-          busy: _busy,
-          onPressed: _valid ? _send : null,
-        ),
-        const SizedBox(height: 18),
-        Panel(
-          glass: true,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.verified_user_rounded, color: c.secure, size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Your master password never leaves this device.',
-                  style: context.t.bodySmall?.copyWith(color: c.textMuted),
-                ),
+        PrimaryButton(label: 'Continue', busy: _busy, onPressed: _valid ? _send : null),
+        const SizedBox(height: Space.xl),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.lock_outline_rounded, color: c.secure, size: 16),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: Text(
+                'The code only proves your email. Your master password never leaves this device.',
+                style: context.t.bodySmall,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -283,7 +275,7 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
       children: [
         _CodeBoxes(controller: _code, focus: _focus, busy: _busy, onComplete: _verify)
             .animate(key: ValueKey(_errorTick), autoPlay: _errorTick > 0)
-            .shake(hz: 5, offset: const Offset(10, 0), duration: 420.ms),
+            .shake(hz: 6, offset: const Offset(6, 0), duration: 360.ms),
         AnimatedSize(
           duration: Motion.medium,
           child: _error == null
@@ -298,7 +290,7 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
                 ),
         ),
         const SizedBox(height: 10),
-        GradientButton(
+        PrimaryButton(
           label: widget.purpose == AuthPurpose.connect ? 'Verify & sync' : 'Verify',
           icon: Icons.lock_open_rounded,
           busy: _busy,
@@ -371,24 +363,21 @@ class _CodeBoxes extends StatelessWidget {
                       child: AnimatedContainer(
                         duration: Motion.fast,
                         margin: const EdgeInsets.symmetric(horizontal: 4),
-                        height: 62,
+                        height: 56,
                         decoration: BoxDecoration(
-                          color: c.surface2,
-                          borderRadius: BorderRadius.circular(16),
+                          color: c.field,
+                          borderRadius: BorderRadius.circular(Radii.md),
                           border: Border.all(
                             color: focus.hasFocus && i == text.length.clamp(0, 5)
                                 ? c.accent
-                                : (i < text.length ? c.accent.withValues(alpha: 0.4) : c.hairline),
-                            width: focus.hasFocus && i == text.length.clamp(0, 5) ? 1.8 : 1,
+                                : (i < text.length ? c.textFaint : c.hairlineStrong),
+                            width: focus.hasFocus && i == text.length.clamp(0, 5) ? 1.5 : 1,
                           ),
-                          boxShadow: i < text.length
-                              ? [BoxShadow(color: c.glow, blurRadius: 14, spreadRadius: -8)]
-                              : null,
                         ),
                         alignment: Alignment.center,
                         child: AnimatedSwitcher(
                           duration: Motion.fast,
-                          transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+                          transitionBuilder: (w, a) => FadeTransition(opacity: a, child: w),
                           child: Text(
                             i < text.length ? text[i] : '',
                             key: ValueKey('$i${i < text.length ? text[i] : ''}'),

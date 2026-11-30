@@ -59,8 +59,7 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
           TextButton(onPressed: () => ref.read(authRepositoryProvider).signOut(), child: const Text('Sign out')),
         ],
       ),
-      body: AuroraBackground(
-        intensity: 0.7,
+      body: ScreenBackground(
         child: SafeArea(
           child: FutureBuilder<VaultKeyMaterial?>(
             future: _material,
@@ -87,7 +86,7 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
                   message: '${user?.email ?? 'This account'} has no vault yet.',
                   action: SizedBox(
                     width: 260,
-                    child: GradientButton(
+                    child: PrimaryButton(
                       label: 'Create master password',
                       icon: Icons.key_rounded,
                       onPressed: () => context.push('/setup/create'),
@@ -120,7 +119,6 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
                   ).enter(2),
                   const SizedBox(height: Space.xl),
                   Panel(
-                    glass: true,
                     padding: const EdgeInsets.all(Space.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,7 +141,7 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
                           ),
                         ),
                         const SizedBox(height: Space.md),
-                        GradientButton(
+                        PrimaryButton(
                           label: 'Unlock',
                           icon: Icons.lock_open_rounded,
                           busy: _busy,

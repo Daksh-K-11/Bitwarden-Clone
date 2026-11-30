@@ -48,7 +48,6 @@ class BackupScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.sm),
             child: InfoBanner(
               icon: Icons.history_rounded,
-              color: c.accent2,
               text: 'Sync mirrors deletions. Backups let you go back in time.',
             ),
           ).enter(0),
@@ -75,7 +74,6 @@ class BackupScreen extends ConsumerWidget {
               ),
               SettingsTile(
                 icon: Icons.restore_rounded,
-                color: c.accent2,
                 title: 'Restore from a file',
                 subtitle: '.citadel backup or encrypted export',
                 onTap: () => _restoreFromPicker(context, ref),
@@ -176,7 +174,6 @@ class BackupScreen extends ConsumerWidget {
             children: [
               SettingsTile(
                 icon: Icons.file_download_rounded,
-                color: c.accent2,
                 title: 'Import from file',
                 subtitle: 'Citadel, Bitwarden JSON or CSV',
                 onTap: () => _import(context, ref),

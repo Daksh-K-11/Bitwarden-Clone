@@ -87,31 +87,22 @@ class SecurityScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 150),
-        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: Space.xxl),
         children: [
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-              child: Text('Health', style: context.t.headlineLarge).enter(0),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              child: Text('Health', style: context.t.headlineSmall),
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
             child: Panel(
-              padding: const EdgeInsets.all(22),
-              gradient: LinearGradient(
-                colors: [
-                  scoreColor.withValues(alpha: context.isDark ? 0.20 : 0.12),
-                  c.surface1,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              padding: const EdgeInsets.all(Space.lg + 4),
               child: Row(
                 children: [
-                  ScoreRing(value: score / 100, size: 108, stroke: 11, color: scoreColor),
+                  ScoreRing(value: score / 100, size: 96, stroke: 8, color: scoreColor),
                   const SizedBox(width: 22),
                   Expanded(
                     child: Column(
@@ -129,28 +120,42 @@ class SecurityScreen extends ConsumerWidget {
               ),
             ).enter(1),
           ),
-          _Metric(icon: Icons.gpp_bad_outlined, color: c.danger, title: 'Weak passwords', items: report.weak).enter(2),
-          _Metric(
-            icon: Icons.copy_all_rounded,
-            color: Hues.orange,
-            title: 'Reused passwords',
-            items: report.reused.expand((g) => g).toList(),
-            detail: report.reused.isEmpty
-                ? null
-                : '${report.reused.length} password(s) shared by ${report.reusedItemCount} items',
-          ).enter(3),
-          _Metric(
-            icon: Icons.history_toggle_off_rounded,
-            color: c.warn,
-            title: 'Not changed in over a year',
-            items: report.old,
-          ).enter(4),
-          _Metric(
-            icon: Icons.phonelink_lock_outlined,
-            color: c.accent2,
-            title: 'Logins without 2FA codes',
-            items: report.missingTotp,
-          ).enter(5),
+          const SectionHeader('Checks'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.page),
+            child: Panel(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _Metric(icon: Icons.gpp_bad_outlined, color: c.danger, title: 'Weak passwords', items: report.weak),
+                  Divider(height: 1, indent: 62, color: c.hairline),
+                  _Metric(
+                    icon: Icons.copy_all_rounded,
+                    color: c.warn,
+                    title: 'Reused passwords',
+                    items: report.reused.expand((g) => g).toList(),
+                    detail: report.reused.isEmpty
+                        ? null
+                        : '${report.reused.length} password(s) shared by ${report.reusedItemCount} items',
+                  ),
+                  Divider(height: 1, indent: 62, color: c.hairline),
+                  _Metric(
+                    icon: Icons.history_toggle_off_rounded,
+                    color: c.warn,
+                    title: 'Unchanged for a year',
+                    items: report.old,
+                  ),
+                  Divider(height: 1, indent: 62, color: c.hairline),
+                  _Metric(
+                    icon: Icons.phonelink_lock_outlined,
+                    color: c.accent,
+                    title: 'Logins without 2FA',
+                    items: report.missingTotp,
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SectionHeader('Data breaches'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4),
@@ -296,37 +301,37 @@ class _Metric extends StatelessWidget {
   final String? detail;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4, vertical: 4),
-    child: Panel(
-      padding: EdgeInsets.zero,
-      child: ExpansionTile(
-        shape: const Border(),
-        leading: IconBadge(icon, color: color, size: 40),
-        title: Text(title, style: context.t.titleSmall),
-        subtitle: detail == null ? null : Text(detail!),
-        trailing: items.isEmpty
-            ? Icon(Icons.check_circle_rounded, color: context.c.secure)
-            : Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text('${items.length}', style: context.t.labelLarge?.copyWith(color: color)),
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final clean = items.isEmpty;
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: IconBadge(icon, color: clean ? null : color),
+      title: Text(title, style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
+      subtitle: detail == null ? null : Text(detail!, style: context.t.bodySmall),
+      trailing: clean
+          ? Icon(Icons.check_circle_outline_rounded, color: c.secure, size: 20)
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: c.tint(color), borderRadius: BorderRadius.circular(Radii.sm - 2)),
+              child: Text(
+                '${items.length}',
+                style: context.t.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
               ),
-        enabled: items.isNotEmpty,
-        children: [
-          for (final i in items)
-            ListTile(
-              dense: true,
-              title: Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(itemSubtitle(i), maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push('/item/${i.id}'),
             ),
-        ],
-      ),
-    ),
-  );
+      enabled: !clean,
+      childrenPadding: const EdgeInsets.only(bottom: Space.sm),
+      children: [
+        for (final i in items)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.only(left: 62, right: 14),
+            title: Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(itemSubtitle(i), maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: Icon(Icons.chevron_right_rounded, color: c.textFaint, size: 20),
+            onTap: () => context.push('/item/${i.id}'),
+          ),
+      ],
+    );
+  }
 }

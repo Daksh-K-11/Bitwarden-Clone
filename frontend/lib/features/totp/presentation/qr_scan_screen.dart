@@ -1,4 +1,3 @@
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -156,18 +155,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                   ),
                 ),
                 Center(
-                  child:
-                      Container(
-                            width: 250,
-                            height: 250,
-                            decoration: BoxDecoration(
-                              border: Border.all(color: context.c.accent, width: 3),
-                              borderRadius: BorderRadius.circular(Radii.xl),
-                              boxShadow: [BoxShadow(color: context.c.glow, blurRadius: 30, spreadRadius: 2)],
-                            ),
-                          )
-                          .animate(onPlay: (a) => a.repeat(reverse: true))
-                          .scaleXY(begin: 0.97, end: 1.0, duration: 1400.ms, curve: Curves.easeInOutSine),
+                  child: const SizedBox.square(dimension: 250, child: CustomPaint(painter: _CornersPainter())),
                 ),
                 Positioned(
                   left: Space.page,
@@ -175,7 +163,6 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                   top: Space.lg,
                   child: Center(
                     child: Panel(
-                      glass: true,
                       radius: 99,
                       padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm + 2),
                       child: Text('Point at a 2FA QR code', style: context.t.labelLarge),
@@ -188,7 +175,6 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                     right: Space.page,
                     bottom: Space.xxl,
                     child: Panel(
-                      glass: true,
                       padding: EdgeInsets.zero,
                       child: InfoBanner(icon: Icons.error_outline_rounded, color: context.c.danger, text: _error!),
                     ),
@@ -232,9 +218,9 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                 ).enter(2),
                 const SizedBox(height: Space.xl),
                 if (widget.returnResult)
-                  GradientButton(label: 'Use this key', icon: Icons.check_rounded, onPressed: () => context.pop(_uri))
+                  PrimaryButton(label: 'Use this key', icon: Icons.check_rounded, onPressed: () => context.pop(_uri))
                 else ...[
-                  GradientButton(
+                  PrimaryButton(
                     label: 'Save as new login',
                     icon: Icons.add_rounded,
                     onPressed: () => context.pushReplacement('/item/new?type=login', extra: {'totp': _uri!}),
@@ -261,4 +247,38 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
             ),
     );
   }
+}
+
+/// Four corner brackets marking the scan area.
+class _CornersPainter extends CustomPainter {
+  const _CornersPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const len = 34.0;
+    const r = 18.0;
+    final p = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    final w = size.width;
+    final h = size.height;
+    for (final (dx, dy, sx, sy) in [
+      (0.0, 0.0, 1.0, 1.0),
+      (w, 0.0, -1.0, 1.0),
+      (0.0, h, 1.0, -1.0),
+      (w, h, -1.0, -1.0),
+    ]) {
+      final path = Path()
+        ..moveTo(dx, dy + sy * len)
+        ..lineTo(dx, dy + sy * r)
+        ..arcToPoint(Offset(dx + sx * r, dy), radius: const Radius.circular(r), clockwise: sx * sy > 0)
+        ..lineTo(dx + sx * len, dy);
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CornersPainter oldDelegate) => false;
 }

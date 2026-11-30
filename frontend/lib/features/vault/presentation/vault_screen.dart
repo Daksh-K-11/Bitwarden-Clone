@@ -1,10 +1,9 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/ui/floating_nav_bar.dart';
+import '../../../app/ui/backdrops.dart';
 import '../../../app/common_widgets.dart';
 import '../../attachments/attachment_service.dart';
 import '../../backup/backup_service.dart';
@@ -85,39 +84,27 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     final total = vault.items.values.where((i) => !i.isTrashed && !i.archived).length;
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
       drawer: const VaultDrawer(),
       floatingActionButton: inTrash || selecting
           ? null
-          : Padding(
-              padding: EdgeInsets.only(bottom: FloatingNavBar.fabLift(context)),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: c.accentGradient,
-                  boxShadow: [BoxShadow(color: c.glow, blurRadius: 26, offset: const Offset(0, 10), spreadRadius: -6)],
-                ),
-                child: FloatingActionButton.extended(
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  highlightElevation: 0,
-                  onPressed: _add,
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('New item', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ),
-            ).animate().scale(delay: 300.ms, duration: 500.ms, curve: Curves.easeOutBack),
+          : FloatingActionButton.extended(
+              onPressed: _add,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('New item'),
+            ),
       body: RefreshIndicator(
         onRefresh: () => ref.read(syncProvider.notifier).syncNow(),
         edgeOffset: MediaQuery.paddingOf(context).top,
+        color: c.accent,
+        backgroundColor: c.surface1,
         child: CustomScrollView(
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverSafeArea(
               bottom: false,
               sliver: SliverToBoxAdapter(
                 child: AnimatedSwitcher(
-                  duration: Motion.medium,
+                  duration: Motion.fast,
                   child: selecting
                       ? _SelectionBar(
                           key: const ValueKey('sel'),
@@ -127,16 +114,25 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                         )
                       : Padding(
                           key: const ValueKey('head'),
-                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
                           child: Row(
                             children: [
                               Builder(
                                 builder: (ctx) => IconButton(
+                                  tooltip: 'Folders & filters',
                                   icon: const Icon(Icons.menu_rounded),
                                   onPressed: () => Scaffold.of(ctx).openDrawer(),
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 2),
+                              Expanded(
+                                child: Text(
+                                  home ? 'Vault' : _title(filter, vault),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.t.headlineSmall,
+                                ),
+                              ),
                               _SyncIndicator(status: sync),
                               IconButton(
                                 tooltip: 'Lock now',
@@ -154,95 +150,31 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(home ? 'Your vault' : _title(filter, vault), style: context.t.headlineLarge).enter(0),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const StatusPill(icon: Icons.verified_user_rounded, label: 'End-to-end encrypted'),
-                        const SizedBox(width: 10),
-                        Text(
-                          home ? '$total item${total == 1 ? '' : 's'}' : '${items.length} shown',
-                          style: context.t.bodySmall?.copyWith(color: c.textMuted),
-                        ),
-                      ],
-                    ).enter(1),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
-                child: SearchBar(
+                padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, 0),
+                child: _SearchField(
                   controller: _search,
-                  hintText: 'Search logins, cards, notes…',
-                  leading: Icon(Icons.search_rounded, color: c.textMuted),
-                  trailing: [
-                    if (_search.text.isNotEmpty)
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () {
-                          _search.clear();
-                          ref.read(vaultFilterProvider.notifier).update((f) => f.copyWith(query: ''));
-                          setState(() {});
-                        },
-                      ),
-                    IconButton(
-                      icon: Badge(
-                        isLabelVisible: filter.hasRefinements,
-                        backgroundColor: c.accent,
-                        child: Icon(Icons.tune_rounded, color: c.textMuted),
-                      ),
-                      onPressed: () => showModalBottomSheet(
-                        context: context,
-                        useRootNavigator: true,
-                        isScrollControlled: true,
-                        builder: (_) => const _FilterSheet(),
-                      ),
-                    ),
-                  ],
+                  refined: filter.hasRefinements,
                   onChanged: (q) {
                     ref.read(vaultFilterProvider.notifier).update((f) => f.copyWith(query: q));
                     setState(() {});
                   },
-                ).enter(2),
-              ),
-            ),
-            if (home && vault.items.isNotEmpty) SliverToBoxAdapter(child: _CategoryStrip(vault: vault).enter(3)),
-            if (!home)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 48,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    children: [
-                      for (final t in const [
-                        ItemType.login,
-                        ItemType.card,
-                        ItemType.identity,
-                        ItemType.secureNote,
-                        ItemType.sshKey,
-                        ItemType.apiKey,
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: FilterChip(
-                            label: Text(t.template.label),
-                            avatar: Icon(t.template.icon, size: 16),
-                            selected: filter.types.contains(t),
-                            onSelected: (on) => ref
-                                .read(vaultFilterProvider.notifier)
-                                .update((f) => f.copyWith(types: on ? {...f.types, t} : (f.types.toSet()..remove(t)))),
-                          ),
-                        ),
-                    ],
+                  onClear: () {
+                    _search.clear();
+                    ref.read(vaultFilterProvider.notifier).update((f) => f.copyWith(query: ''));
+                    setState(() {});
+                  },
+                  onFilters: () => showModalBottomSheet(
+                    context: context,
+                    useRootNavigator: true,
+                    isScrollControlled: true,
+                    builder: (_) => const _FilterSheet(),
                   ),
                 ),
+              ),
+            ),
+            if (vault.items.isNotEmpty && !inTrash && filter.section != VaultSection.archive)
+              SliverToBoxAdapter(
+                child: _QuickFilters(vault: vault, filter: filter),
               ),
             if (vault.conflictCount > 0)
               SliverToBoxAdapter(
@@ -257,7 +189,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             if (vault.snapshot.undecryptable.isNotEmpty)
               SliverToBoxAdapter(
                 child: _Notice(
-                  icon: Icons.gpp_maybe_rounded,
+                  icon: Icons.gpp_maybe_outlined,
                   color: c.danger,
                   text: '${vault.snapshot.undecryptable.length} record(s) failed integrity checks and are hidden.',
                 ),
@@ -266,23 +198,31 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
               SliverToBoxAdapter(
                 child: _Notice(
                   icon: Icons.auto_delete_outlined,
-                  color: c.textMuted,
-                  text: 'Deleted forever after 30 days.',
+                  text: 'Items here are deleted forever after 30 days.',
                   action: 'Empty',
                   onAction: _emptyTrash,
                 ),
               ),
-            if (home && items.isNotEmpty)
+            if (items.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 6),
-                  child: Text(
-                    'ALL ITEMS',
-                    style: context.t.labelSmall?.copyWith(
-                      color: c.textFaint,
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  padding: const EdgeInsets.fromLTRB(Space.page + 4, Space.lg, Space.page + 4, Space.sm),
+                  child: Row(
+                    children: [
+                      Text(
+                        home ? 'All items' : 'Results',
+                        style: context.t.labelMedium?.copyWith(color: c.textMuted, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        home ? '$total' : '${items.length}',
+                        style: context.t.labelMedium?.copyWith(color: c.textFaint),
+                      ),
+                      const Spacer(),
+                      Icon(Icons.lock_outline_rounded, size: 12, color: c.secure),
+                      const SizedBox(width: 4),
+                      Text('End-to-end encrypted', style: context.t.labelSmall?.copyWith(color: c.textFaint)),
+                    ],
                   ),
                 ),
               ),
@@ -299,35 +239,48 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       ? 'No matches'
                       : inTrash
                       ? 'Trash is empty'
-                      : 'Your vault is ready',
+                      : vault.items.isEmpty
+                      ? 'Your vault is ready'
+                      : 'Nothing here',
                   message: filter.query.isNotEmpty
                       ? 'Try a different word.'
                       : inTrash
                       ? null
-                      : 'Tap New item to add your first one.',
+                      : vault.items.isEmpty
+                      ? 'Add your first login, card or note.'
+                      : 'No items match this view.',
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 150),
-                sliver: SliverList.builder(
-                  itemCount: items.length,
-                  itemBuilder: (_, i) {
-                    final item = items[i];
-                    final sel = _selected.contains(item.id);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: ItemTile(
-                        item: item,
-                        selected: sel,
-                        trailing: inTrash ? _TrashRemaining(trashedAt: item.trashedAt!) : null,
-                        onTap: selecting
-                            ? () => setState(() => sel ? _selected.remove(item.id) : _selected.add(item.id))
-                            : null,
-                        onLongPress: () => setState(() => _selected.add(item.id)),
-                      ).enter(i),
-                    );
-                  },
+                padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.navClearance),
+                sliver: DecoratedSliver(
+                  decoration: BoxDecoration(
+                    color: c.surface1,
+                    borderRadius: BorderRadius.circular(Radii.lg),
+                    border: Border.all(color: c.hairline),
+                  ),
+                  sliver: SliverClipRRect(
+                    borderRadius: BorderRadius.circular(Radii.lg),
+                    sliver: SliverList.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => Divider(height: 1, indent: 68, color: c.hairline),
+                      itemBuilder: (_, i) {
+                        final item = items[i];
+                        final sel = _selected.contains(item.id);
+                        return ItemTile(
+                          key: ValueKey(item.id),
+                          item: item,
+                          selected: sel,
+                          trailing: inTrash ? _TrashRemaining(trashedAt: item.trashedAt!) : null,
+                          onTap: selecting
+                              ? () => setState(() => sel ? _selected.remove(item.id) : _selected.add(item.id))
+                              : null,
+                          onLongPress: () => setState(() => _selected.add(item.id)),
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -425,7 +378,13 @@ class _TrashRemaining extends StatelessWidget {
   Widget build(BuildContext context) {
     final left = trashRetention - DateTime.now().toUtc().difference(trashedAt);
     final days = left.inDays.clamp(0, 30);
-    return Text(days == 0 ? '< 1 day' : '$days days', style: Theme.of(context).textTheme.labelSmall);
+    return Padding(
+      padding: const EdgeInsets.only(right: Space.sm),
+      child: Text(
+        days == 0 ? '< 1 day' : '${days}d left',
+        style: context.t.labelMedium?.copyWith(color: context.c.textFaint),
+      ),
+    );
   }
 }
 
@@ -449,7 +408,15 @@ class _SyncIndicator extends StatelessWidget {
       tooltip: tip,
       icon: status.phase == SyncPhase.syncing
           ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-          : Icon(icon, color: status.phase == SyncPhase.error ? Theme.of(context).colorScheme.error : null),
+          : Icon(
+              icon,
+              size: 22,
+              color: status.phase == SyncPhase.error
+                  ? context.c.danger
+                  : status.phase == SyncPhase.idle && status.pending == 0
+                  ? context.c.textMuted
+                  : context.c.warn,
+            ),
       onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tip))),
     );
   }
@@ -549,12 +516,12 @@ class VaultDrawer extends ConsumerWidget {
     return NavigationDrawer(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
           child: Row(
             children: [
-              Icon(Icons.shield_rounded, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 12),
-              Text('Citadel', style: Theme.of(context).textTheme.titleLarge),
+              const VaultEmblem(size: 32),
+              const SizedBox(width: 6),
+              Text('Citadel', style: context.t.titleLarge),
             ],
           ),
         ),
@@ -584,7 +551,7 @@ class VaultDrawer extends ConsumerWidget {
           selected: filter.modifiedWithinDays == 7,
           onTap: () => go(const VaultFilter(modifiedWithinDays: 7, sort: SortOrder.recentlyModified)),
         ),
-        const Divider(indent: 28, endIndent: 28),
+        Divider(indent: 24, endIndent: 24, height: 24, color: context.c.hairline),
         SectionHeader(
           'Folders',
           trailing: IconButton(
@@ -600,7 +567,7 @@ class VaultDrawer extends ConsumerWidget {
           onTap: () => go(const VaultFilter(folderId: '')),
         ),
         for (final f in topFolders) folderTile(f.id, 0),
-        const Divider(indent: 28, endIndent: 28),
+        Divider(indent: 24, endIndent: 24, height: 24, color: context.c.hairline),
         SectionHeader(
           'Tags',
           trailing: IconButton(icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => context.push('/tags')),
@@ -613,7 +580,7 @@ class VaultDrawer extends ConsumerWidget {
             children: [
               for (final t in vault.tags.values)
                 FilterChip(
-                  avatar: CircleAvatar(backgroundColor: Color(t.color), radius: 6),
+                  avatar: CircleAvatar(backgroundColor: Color(t.color), radius: 5),
                   label: Text('${t.name} ${tagCounts[t.id] ?? 0}'),
                   selected: filter.tagIds.contains(t.id),
                   onSelected: (on) => ctrl.update(
@@ -624,7 +591,7 @@ class VaultDrawer extends ConsumerWidget {
             ],
           ),
         ),
-        const Divider(indent: 28, endIndent: 28),
+        Divider(indent: 24, endIndent: 24, height: 24, color: context.c.hairline),
         NavigationDrawerTile(
           icon: Icons.archive_outlined,
           label: 'Archive',
@@ -666,7 +633,7 @@ class NavigationDrawerTile extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(left: 12.0 + indent * 16, right: 12),
     child: Material(
-      color: selected ? context.c.accent.withValues(alpha: 0.14) : Colors.transparent,
+      color: selected ? context.c.tint(context.c.accent) : Colors.transparent,
       borderRadius: BorderRadius.circular(Radii.md),
       child: InkWell(
         borderRadius: BorderRadius.circular(Radii.md),
@@ -675,7 +642,7 @@ class NavigationDrawerTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md - 1),
           child: Row(
             children: [
-              Icon(icon, size: 22, color: selected ? context.c.accent : context.c.textMuted),
+              Icon(icon, size: 20, color: selected ? context.c.accent : context.c.textMuted),
               const SizedBox(width: Space.md + 2),
               Expanded(
                 child: Text(
@@ -683,7 +650,7 @@ class NavigationDrawerTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.t.bodyLarge?.copyWith(
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     color: selected ? context.c.text : context.c.textMuted,
                   ),
                 ),
@@ -748,24 +715,21 @@ class _FilterSheet extends ConsumerWidget {
                     child: Column(
                       children: [
                         SettingsSwitch(
-                          icon: Icons.star_rounded,
-                          color: Hues.gold,
+                          icon: Icons.star_outline_rounded,
                           title: 'Favorites',
                           value: f.favoritesOnly,
                           onChanged: (v) => c.update((x) => x.copyWith(favoritesOnly: v)),
                         ),
-                        Divider(height: 1, indent: 66, color: context.c.hairline),
+                        Divider(height: 1, indent: 62, color: context.c.hairline),
                         SettingsSwitch(
-                          icon: Icons.timer_rounded,
-                          color: context.c.accent2,
+                          icon: Icons.timer_outlined,
                           title: 'With 2FA codes',
                           value: f.withTotpOnly,
                           onChanged: (v) => c.update((x) => x.copyWith(withTotpOnly: v)),
                         ),
-                        Divider(height: 1, indent: 66, color: context.c.hairline),
+                        Divider(height: 1, indent: 62, color: context.c.hairline),
                         SettingsSwitch(
                           icon: Icons.update_rounded,
-                          color: context.c.secure,
                           title: 'Changed in last 30 days',
                           value: f.modifiedWithinDays == 30,
                           onChanged: (v) => c.update((x) => x.copyWith(modifiedWithinDays: () => v ? 30 : null)),
@@ -803,135 +767,201 @@ class _SelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-    child: Panel(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      highlight: true,
-      child: Row(
-        children: [
-          IconButton(icon: const Icon(Icons.close_rounded), onPressed: onClose),
-          Text('$count selected', style: context.t.titleSmall),
-          const Spacer(),
-          ...actions,
-        ],
-      ),
+    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+    child: Row(
+      children: [
+        IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close_rounded), onPressed: onClose),
+        Text('$count selected', style: context.t.titleMedium),
+        const Spacer(),
+        ...actions,
+      ],
     ),
   );
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.color, required this.text, this.action, this.onAction});
+  const _Notice({required this.icon, required this.text, this.color, this.action, this.onAction});
   final IconData icon;
-  final Color color;
+  final Color? color;
   final String text;
   final String? action;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-    child: Panel(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      color: color.withValues(alpha: 0.10),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(text, style: context.t.bodySmall?.copyWith(color: context.c.text)),
-          ),
-          if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
-        ],
-      ),
+    padding: const EdgeInsets.fromLTRB(Space.page, Space.md, Space.page, 0),
+    child: InfoBanner(
+      icon: icon,
+      color: color,
+      text: text,
+      action: action == null ? null : TextButton(onPressed: onAction, child: Text(action!)),
     ),
-  ).animate().fadeIn().slideY(begin: -0.2);
+  );
 }
 
-/// "Browse by kind" tiles: a horizontally scrolling strip of glowing
-/// category cards with live counts.
-class _CategoryStrip extends ConsumerWidget {
-  const _CategoryStrip({required this.vault});
+/// Search with an inline filter button (dot = refinements active).
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.refined,
+    required this.onChanged,
+    required this.onClear,
+    required this.onFilters,
+  });
+  final TextEditingController controller;
+  final bool refined;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+  final VoidCallback onFilters;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      style: context.t.bodyLarge,
+      decoration: InputDecoration(
+        hintText: 'Search vault',
+        isDense: true,
+        fillColor: c.surface1,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        prefixIcon: Icon(Icons.search_rounded, color: c.textMuted, size: 20),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (controller.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear',
+                icon: Icon(Icons.close_rounded, size: 18, color: c.textMuted),
+                onPressed: onClear,
+              ),
+            IconButton(
+              tooltip: 'Filter & sort',
+              icon: Badge(
+                isLabelVisible: refined,
+                smallSize: 7,
+                backgroundColor: c.accent,
+                child: Icon(Icons.tune_rounded, size: 20, color: refined ? c.accent : c.textMuted),
+              ),
+              onPressed: onFilters,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One row of quick views with live counts. Single-select; reflects the
+/// current filter so it doubles as "where am I".
+class _QuickFilters extends ConsumerWidget {
+  const _QuickFilters({required this.vault, required this.filter});
   final VaultState vault;
+  final VaultFilter filter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
     final active = vault.items.values.where((i) => !i.isTrashed && !i.archived).toList();
     int count(ItemType t) => active.where((i) => i.type == t).length;
-    final favs = active.where((i) => i.favorite).length;
-    final totp = active.where((i) => (i.totp ?? '').isNotEmpty).length;
-    final filter = ref.read(vaultFilterProvider.notifier);
-    Color tint(ItemType t) => switch (t) {
-      ItemType.login => c.accent,
-      ItemType.card => Hues.pink,
-      ItemType.identity => c.secure,
-      ItemType.secureNote => c.warn,
-      ItemType.sshKey => c.accent2,
-      _ => Hues.teal,
-    };
-    final tiles = <(IconData, String, int, Color, VoidCallback)>[
+    final ctrl = ref.read(vaultFilterProvider.notifier);
+    final q = filter.query;
+    final plain = filter.folderId == null && filter.tagIds.isEmpty && !filter.favoritesOnly;
+    bool onlyType(ItemType t) =>
+        plain && filter.section == VaultSection.all && filter.types.length == 1 && filter.types.first == t;
+
+    final entries = <(String, int, bool, VaultFilter)>[
       (
-        Icons.star_rounded,
+        'All',
+        active.length,
+        plain && filter.section == VaultSection.all && filter.types.isEmpty && !filter.withTotpOnly,
+        VaultFilter(query: q),
+      ),
+      (
         'Favorites',
-        favs,
-        Hues.gold,
-        () => filter.set(const VaultFilter(section: VaultSection.favorites)),
+        active.where((i) => i.favorite).length,
+        filter.section == VaultSection.favorites,
+        VaultFilter(section: VaultSection.favorites, query: q),
       ),
       for (final t in const [
         ItemType.login,
         ItemType.card,
-        ItemType.identity,
         ItemType.secureNote,
+        ItemType.identity,
         ItemType.sshKey,
         ItemType.apiKey,
       ])
-        if (count(t) > 0 || t == ItemType.login || t == ItemType.card)
-          (t.template.icon, t.template.label, count(t), tint(t), () => filter.set(VaultFilter(types: {t}))),
-      (Icons.timer_rounded, '2FA codes', totp, c.accent2, () => filter.set(const VaultFilter(withTotpOnly: true))),
+        if (count(t) > 0) (_plural(t), count(t), onlyType(t), VaultFilter(types: {t}, query: q)),
+      if (active.any((i) => (i.totp ?? '').isNotEmpty))
+        (
+          '2FA',
+          active.where((i) => (i.totp ?? '').isNotEmpty).length,
+          filter.withTotpOnly && filter.types.isEmpty,
+          VaultFilter(withTotpOnly: true, query: q),
+        ),
     ];
     return SizedBox(
-      height: 122,
+      height: 46,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-        itemCount: tiles.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.md, Space.page, 0),
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
         itemBuilder: (_, i) {
-          final (icon, label, n, col, onTap) = tiles[i];
-          return Panel(
-                onTap: onTap,
-                padding: const EdgeInsets.all(14),
-                gradient: LinearGradient(
-                  colors: [
-                    col.withValues(alpha: context.isDark ? 0.24 : 0.16),
-                    c.surface1,
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                child: SizedBox(
-                  width: 100,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(icon, color: col, size: 24),
-                      const Spacer(),
-                      Text('$n', style: context.t.titleLarge),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.t.labelMedium?.copyWith(color: c.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-              .animate(delay: (60 * i).ms)
-              .fadeIn(duration: 400.ms)
-              .slideX(begin: 0.25, curve: Motion.emphasized, duration: 520.ms);
+          final (label, n, selected, target) = entries[i];
+          return _QuickChip(label: label, count: n, selected: selected, onTap: () => ctrl.set(target));
         },
+      ),
+    );
+  }
+
+  static String _plural(ItemType t) => switch (t) {
+    ItemType.login => 'Logins',
+    ItemType.card => 'Cards',
+    ItemType.secureNote => 'Notes',
+    ItemType.identity => 'Identities',
+    ItemType.sshKey => 'SSH keys',
+    ItemType.apiKey => 'API keys',
+    _ => t.template.label,
+  };
+}
+
+class _QuickChip extends StatelessWidget {
+  const _QuickChip({required this.label, required this.count, required this.selected, required this.onTap});
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Pressable(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: Motion.fast,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? c.text : c.surface1,
+          borderRadius: BorderRadius.circular(Radii.sm + 2),
+          border: Border.all(color: selected ? c.text : c.hairlineStrong),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: context.t.labelLarge?.copyWith(color: selected ? c.canvas : c.text)),
+            const SizedBox(width: 6),
+            Text(
+              '$count',
+              style: context.t.labelMedium?.copyWith(
+                color: selected ? c.canvas.withValues(alpha: 0.7) : c.textFaint,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

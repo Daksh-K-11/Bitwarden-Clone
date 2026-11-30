@@ -252,14 +252,12 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
                 ),
                 SettingsTile(
                   icon: Icons.sell_rounded,
-                  color: c.accent2,
                   title: 'Tags',
                   subtitle: tagNames.isEmpty ? 'None' : tagNames.join(', '),
                   onTap: _pickTags,
                 ),
                 SettingsSwitch(
                   icon: Icons.star_rounded,
-                  color: Hues.gold,
                   title: 'Favorite',
                   value: _item.favorite,
                   onChanged: (v) => setState(() {
@@ -743,7 +741,6 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
         for (final a in _item.attachments)
           SettingsTile(
             icon: _fileIcon(a.mimeType),
-            color: c.accent2,
             title: a.fileName,
             subtitle: _formatSize(a.size),
             trailing: IconButton(
@@ -956,23 +953,19 @@ class _SaveButton extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: Space.lg + 2),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          gradient: c.accentGradient,
-          borderRadius: BorderRadius.circular(Radii.md),
-          boxShadow: [BoxShadow(color: c.glow, blurRadius: 16, spreadRadius: -6, offset: const Offset(0, 6))],
-        ),
+        decoration: BoxDecoration(color: c.accentFill, borderRadius: BorderRadius.circular(Radii.sm + 2)),
         child: AnimatedSwitcher(
           duration: Motion.fast,
           child: busy
               ? const SizedBox.square(
                   key: ValueKey('busy'),
                   dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               : Text(
                   'Save',
                   key: const ValueKey('label'),
-                  style: context.t.labelLarge?.copyWith(color: Colors.white),
+                  style: context.t.labelLarge?.copyWith(color: context.c.onAccent),
                 ),
         ),
       ),

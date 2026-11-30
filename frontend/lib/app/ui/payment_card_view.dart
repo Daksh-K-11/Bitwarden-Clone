@@ -54,11 +54,11 @@ class _PaymentCardViewState extends State<PaymentCardView> with SingleTickerProv
   }
 
   static LinearGradient _gradient(String brand) => switch (brand.toLowerCase()) {
-    'visa' => const LinearGradient(colors: [Color(0xFF1A1F71), Color(0xFF3B4BD8), Color(0xFF6A7BFF)]),
-    'mastercard' => const LinearGradient(colors: [Color(0xFF231F20), Color(0xFF3A2A2A), Color(0xFFEB001B)]),
-    'american express' => const LinearGradient(colors: [Color(0xFF0B6E99), Color(0xFF16A2C9), Color(0xFF7FD3E8)]),
-    'rupay' => const LinearGradient(colors: [Color(0xFF0F2B5B), Color(0xFF1C5EA8), Color(0xFFF58220)]),
-    _ => const LinearGradient(colors: [Color(0xFF14151C), Color(0xFF2B2E3D), Color(0xFF8B6CFF)]),
+    'visa' => const LinearGradient(colors: [Color(0xFF17224A), Color(0xFF253669)]),
+    'mastercard' => const LinearGradient(colors: [Color(0xFF1E1C1E), Color(0xFF33292B)]),
+    'american express' => const LinearGradient(colors: [Color(0xFF16394A), Color(0xFF235566)]),
+    'rupay' => const LinearGradient(colors: [Color(0xFF14284A), Color(0xFF23406E)]),
+    _ => const LinearGradient(colors: [Color(0xFF1B1D23), Color(0xFF2D3039)]),
   };
 
   String get _full {
@@ -108,36 +108,28 @@ class _PaymentCardViewState extends State<PaymentCardView> with SingleTickerProv
     decoration: BoxDecoration(
       gradient: LinearGradient(colors: grad.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
       borderRadius: BorderRadius.circular(Radii.xl),
-      boxShadow: [
-        BoxShadow(
-          color: grad.colors.last.withValues(alpha: 0.35),
-          blurRadius: 36,
-          offset: const Offset(0, 18),
-          spreadRadius: -10,
-        ),
-      ],
+      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 12), spreadRadius: -8)],
     ),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(Radii.xl),
       child: Stack(
         children: [
-          // Sheen.
-          Positioned(
-            right: -60,
-            top: -80,
-            child: Container(
-              width: 260,
-              height: 260,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.07)),
-            ),
-          ),
-          Positioned(
-            left: -40,
-            bottom: -120,
-            child: Container(
-              width: 240,
-              height: 240,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.05)),
+          // Soft diagonal sheen, like light across a metal card.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.07),
+                    Colors.white.withValues(alpha: 0.0),
+                    Colors.white.withValues(alpha: 0.03),
+                  ],
+                  stops: const [0, 0.55, 1],
+                ),
+              ),
             ),
           ),
           child,
@@ -180,7 +172,7 @@ class _PaymentCardViewState extends State<PaymentCardView> with SingleTickerProv
               child: Text(
                 _masked(),
                 style: white.copyWith(
-                  fontFamily: 'JetBrainsMono',
+                  fontFamily: Fonts.mono,
                   fontSize: 21,
                   letterSpacing: 1.5,
                   fontWeight: FontWeight.w600,
@@ -218,7 +210,7 @@ class _PaymentCardViewState extends State<PaymentCardView> with SingleTickerProv
                       widget.expMonth.isEmpty
                           ? '—'
                           : '${widget.expMonth.padLeft(2, '0')}/${widget.expYear.length >= 2 ? widget.expYear.substring(widget.expYear.length - 2) : widget.expYear}',
-                      style: white.copyWith(fontFamily: 'JetBrainsMono', fontWeight: FontWeight.w600),
+                      style: white.copyWith(fontFamily: Fonts.mono, fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -247,7 +239,7 @@ class _PaymentCardViewState extends State<PaymentCardView> with SingleTickerProv
               _full,
               style: const TextStyle(
                 color: Colors.white,
-                fontFamily: 'JetBrainsMono',
+                fontFamily: Fonts.mono,
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.2,
@@ -278,7 +270,7 @@ class _PaymentCardViewState extends State<PaymentCardView> with SingleTickerProv
                 child: Text(
                   widget.cvv.isEmpty ? 'No CVV' : widget.cvv,
                   style: const TextStyle(
-                    fontFamily: 'JetBrainsMono',
+                    fontFamily: Fonts.mono,
                     fontWeight: FontWeight.w600,
                     color: Colors.black,
                     fontSize: 16,

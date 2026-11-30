@@ -70,7 +70,7 @@ class AnimatedCode extends StatelessWidget {
         formatTotpCode(code),
         key: ValueKey(code),
         style: TextStyle(
-          fontFamily: 'JetBrainsMono',
+          fontFamily: Fonts.mono,
           fontSize: size,
           fontWeight: FontWeight.w600,
           letterSpacing: 3,

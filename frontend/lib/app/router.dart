@@ -157,6 +157,6 @@ class _Splash extends StatelessWidget {
   const _Splash();
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: const AuroraBackground(child: Center(child: VaultEmblem(size: 110, busy: true))),
+    body: const ScreenBackground(child: Center(child: VaultEmblem(size: 64, busy: true))),
   );
 }

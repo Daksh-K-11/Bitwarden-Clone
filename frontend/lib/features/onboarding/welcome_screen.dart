@@ -1,4 +1,3 @@
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,88 +13,92 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cloud = ref.watch(cloudConfigProvider).signInReady;
     final c = context.c;
-    const features = [
-      (Icons.key_rounded, 'Zero-knowledge', 'Only your master password can open your vault.'),
-      (Icons.cloud_off_rounded, 'Offline first', 'Works without internet. Syncs ciphertext only.'),
-      (Icons.fingerprint_rounded, 'Hardware unlock', 'Your fingerprint releases a key from secure hardware.'),
+    const points = [
+      (Icons.key_outlined, 'Only you hold the key', 'Your master password never leaves this device.'),
+      (Icons.cloud_off_outlined, 'Works offline', 'Sync carries ciphertext only, never your data.'),
+      (Icons.fingerprint_rounded, 'Hardware-backed unlock', 'Fingerprint releases a key from secure hardware.'),
     ];
     return Scaffold(
-      body: AuroraBackground(
+      body: ScreenBackground(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Spacer(),
-                const Center(
-                  child: VaultEmblem(size: 116),
-                ).animate().fadeIn(duration: 700.ms).scaleXY(begin: 0.6, curve: Curves.easeOutBack, duration: 900.ms),
-                const SizedBox(height: 14),
-                Text('Citadel', textAlign: TextAlign.center, style: context.t.displaySmall).enter(3),
-                const SizedBox(height: 10),
-                Text(
-                  'Everything sensitive, sealed on this device\nbefore it goes anywhere.',
-                  textAlign: TextAlign.center,
-                  style: context.t.bodyLarge?.copyWith(color: c.textMuted, height: 1.5),
-                ).enter(4),
-                const SizedBox(height: 28),
-                for (var i = 0; i < features.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Panel(
-                      glass: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.xl),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          IconBadge(features[i].$1, color: [c.accent, c.accent2, c.secure][i], size: 40),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
+                          const SizedBox(height: Space.md),
+                          Row(
+                            children: [
+                              const VaultEmblem(size: 32),
+                              const SizedBox(width: Space.xs),
+                              Text('Citadel', style: context.t.titleLarge),
+                            ],
+                          ),
+                          const Spacer(),
+                          Text('Your secrets,\nsealed on this device.', style: context.t.displaySmall).enter(0),
+                          const SizedBox(height: Space.md),
+                          Text(
+                            'A password manager built so that nobody but you - not even us - can read what you store.',
+                            style: context.t.bodyLarge?.copyWith(color: c.textMuted),
+                          ).enter(1),
+                          const SizedBox(height: Space.xl + 4),
+                          for (var i = 0; i < points.length; i++) ...[
+                            if (i > 0) Divider(height: Space.xl, color: c.hairline),
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(features[i].$2, style: context.t.titleSmall),
-                                const SizedBox(height: 2),
-                                Text(features[i].$3, style: context.t.bodySmall),
+                                Icon(points[i].$1, size: 20, color: c.accent),
+                                const SizedBox(width: Space.md + 2),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(points[i].$2, style: context.t.titleSmall),
+                                      const SizedBox(height: 2),
+                                      Text(points[i].$3, style: context.t.bodySmall),
+                                    ],
+                                  ),
+                                ),
                               ],
+                            ).enter(2 + i),
+                          ],
+                          const Spacer(flex: 2),
+                          const SizedBox(height: Space.xl),
+                          if (cloud) ...[
+                            PrimaryButton(label: 'Continue with email', onPressed: () => context.push('/auth/email')),
+                            const SizedBox(height: Space.md),
+                            OutlinedButton(
+                              onPressed: () => context.push('/setup/create'),
+                              child: const Text('Use offline on this device'),
                             ),
+                          ] else
+                            PrimaryButton(label: 'Create your vault', onPressed: () => context.push('/setup/create')),
+                          const SizedBox(height: Space.lg),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.lock_outline_rounded, size: 12, color: c.textFaint),
+                              const SizedBox(width: Space.xs + 2),
+                              Text(
+                                'XChaCha20-Poly1305 · Argon2id · zero knowledge',
+                                style: context.t.labelSmall?.copyWith(color: c.textFaint),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: Space.md),
                         ],
                       ),
                     ),
-                  ).enter(6 + i, rise: 0.25),
-                const Spacer(flex: 2),
-                if (cloud) ...[
-                  GradientButton(
-                    label: 'Continue with email',
-                    icon: Icons.mail_rounded,
-                    onPressed: () => context.push('/auth/email'),
-                  ).enter(10),
-                  const SizedBox(height: 8),
-                  Text(
-                    'New or returning, same button.',
-                    textAlign: TextAlign.center,
-                    style: context.t.bodySmall?.copyWith(color: c.textFaint),
-                  ).enter(11),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    onPressed: () => context.push('/setup/create'),
-                    child: const Text('Use offline on this device only'),
-                  ).enter(12),
-                ] else ...[
-                  GradientButton(
-                    label: 'Create your vault',
-                    icon: Icons.arrow_forward_rounded,
-                    onPressed: () => context.push('/setup/create'),
-                  ).enter(10),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Offline build. Keep encrypted backups.',
-                    textAlign: TextAlign.center,
-                    style: context.t.bodySmall?.copyWith(color: c.textFaint),
-                  ).enter(11),
-                ],
-              ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),

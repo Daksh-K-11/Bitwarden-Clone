@@ -129,226 +129,142 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: AuroraBackground(
+      body: ScreenBackground(
         child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 420),
-                opacity: _opening ? 0.0 : 1.0,
-                curve: Curves.easeIn,
-                child: AnimatedScale(
-                  duration: const Duration(milliseconds: 600),
-                  scale: _opening ? 1.08 : 1.0,
-                  curve: Motion.emphasized,
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                    children: [
-                      Center(
-                            child: VaultEmblem(size: 116, busy: _busy, open: _opening, icon: Icons.lock_rounded),
-                          )
-                          .animate()
-                          .fadeIn(duration: 500.ms)
-                          .scaleXY(begin: 0.85, curve: Curves.easeOutBack, duration: 700.ms),
-                      const SizedBox(height: 8),
-                      Text('Welcome back', textAlign: TextAlign.center, style: context.t.headlineMedium).enter(2),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 260),
+            opacity: _opening ? 0.0 : 1.0,
+            curve: Curves.easeIn,
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: Space.xl),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Icon(Icons.lock_outline_rounded, size: 14, color: c.textFaint),
-                          const SizedBox(width: 6),
-                          Text(
-                            user?.email ?? 'Vault on this device',
-                            style: context.t.bodySmall?.copyWith(color: c.textMuted),
-                          ),
-                        ],
-                      ).enter(3),
-                      if (session.reason != null) ...[
-                        const SizedBox(height: 14),
-                        Panel(
-                          padding: const EdgeInsets.all(12),
-                          color: c.warn.withValues(alpha: 0.12),
-                          child: Row(
+                          const SizedBox(height: Space.xl),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Icon(Icons.info_outline_rounded, color: c.warn, size: 18),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(session.reason!, style: context.t.bodySmall?.copyWith(color: c.text)),
+                              Center(
+                                child: VaultEmblem(
+                                  size: 64,
+                                  busy: _busy,
+                                  open: _opening,
+                                  icon: Icons.lock_outline_rounded,
+                                ),
                               ),
-                            ],
-                          ),
-                        ).enter(4),
-                      ],
-                      const SizedBox(height: 28),
-                      Panel(
-                            glass: true,
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                TextField(
-                                  controller: _ctrl,
-                                  focusNode: _focus,
-                                  autofocus: !bio,
-                                  obscureText: _obscure,
-                                  enableSuggestions: false,
-                                  autocorrect: false,
-                                  textInputAction: TextInputAction.go,
-                                  keyboardType: _pinMode ? TextInputType.number : TextInputType.visiblePassword,
-                                  style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.4),
-                                  onSubmitted: (_) => _submit(),
-                                  decoration: InputDecoration(
-                                    hintText: _pinMode ? 'Enter your PIN' : 'Master password',
-                                    prefixIcon: Icon(
-                                      _pinMode ? Icons.dialpad_rounded : Icons.key_rounded,
-                                      color: c.textMuted,
-                                    ),
-                                    suffixIcon: IconButton(
-                                      icon: AnimatedSwitcher(
-                                        duration: Motion.fast,
-                                        child: Icon(
-                                          _obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-                                          key: ValueKey(_obscure),
-                                          color: c.textMuted,
+                              const SizedBox(height: Space.lg),
+                              Text('Unlock Citadel', textAlign: TextAlign.center, style: context.t.headlineSmall),
+                              const SizedBox(height: Space.xs + 2),
+                              Text(
+                                user?.email ?? 'Vault on this device',
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.t.bodyMedium?.copyWith(color: c.textMuted),
+                              ),
+                              if (session.reason != null) ...[
+                                const SizedBox(height: Space.lg),
+                                InfoBanner(icon: Icons.info_outline_rounded, color: c.warn, text: session.reason!),
+                              ],
+                              const SizedBox(height: Space.xl + 4),
+                              TextField(
+                                    controller: _ctrl,
+                                    focusNode: _focus,
+                                    autofocus: !bio,
+                                    obscureText: _obscure,
+                                    enableSuggestions: false,
+                                    autocorrect: false,
+                                    textInputAction: TextInputAction.go,
+                                    keyboardType: _pinMode ? TextInputType.number : TextInputType.visiblePassword,
+                                    style: context.t.bodyLarge,
+                                    onSubmitted: (_) => _submit(),
+                                    decoration: InputDecoration(
+                                      hintText: _pinMode ? 'PIN' : 'Master password',
+                                      errorText: _error,
+                                      errorMaxLines: 3,
+                                      prefixIcon: Icon(_pinMode ? Icons.dialpad_rounded : Icons.key_outlined, size: 20),
+                                      suffixIcon: IconButton(
+                                        tooltip: _obscure ? 'Show' : 'Hide',
+                                        icon: Icon(
+                                          _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                                          size: 20,
                                         ),
+                                        onPressed: () => setState(() => _obscure = !_obscure),
                                       ),
-                                      onPressed: () => setState(() => _obscure = !_obscure),
                                     ),
+                                  )
+                                  .animate(key: ValueKey(_errorTick), autoPlay: _errorTick > 0)
+                                  .shake(hz: 6, offset: const Offset(6, 0), duration: 360.ms),
+                              const SizedBox(height: Space.md),
+                              PrimaryButton(
+                                label: _pinMode ? 'Unlock with PIN' : 'Unlock',
+                                busy: _busy,
+                                onPressed: _submit,
+                              ),
+                              if (bio) ...[
+                                const SizedBox(height: Space.md),
+                                OutlinedButton.icon(
+                                  onPressed: _busy ? null : _biometric,
+                                  icon: Icon(Icons.fingerprint_rounded, color: c.accent),
+                                  label: Text(
+                                    session.options.biometricWithDeviceCredential
+                                        ? 'Use fingerprint or device PIN'
+                                        : 'Use fingerprint',
                                   ),
                                 ),
-                                AnimatedSize(
-                                  duration: Motion.medium,
-                                  curve: Motion.emphasized,
-                                  child: _error == null
-                                      ? const SizedBox(width: double.infinity)
-                                      : Padding(
-                                          padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
-                                          child: Row(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Icon(Icons.error_outline_rounded, size: 16, color: c.danger),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  _error!,
-                                                  style: context.t.bodySmall?.copyWith(color: c.danger),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                ),
-                                const SizedBox(height: 14),
-                                GradientButton(
-                                  label: _pinMode ? 'Unlock with PIN' : 'Unlock',
-                                  icon: Icons.lock_open_rounded,
-                                  busy: _busy,
-                                  onPressed: _submit,
+                              ],
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: Space.xl, bottom: Space.sm),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (session.options.pin) ...[
+                                  TextButton(
+                                    onPressed: () => setState(() {
+                                      _pinMode = !_pinMode;
+                                      _error = null;
+                                      _ctrl.clear();
+                                    }),
+                                    child: Text(_pinMode ? 'Use master password' : 'Use PIN'),
+                                  ),
+                                  Text('·', style: context.t.bodyMedium?.copyWith(color: c.textFaint)),
+                                ],
+                                TextButton(
+                                  style: TextButton.styleFrom(foregroundColor: c.textMuted),
+                                  onPressed: () async {
+                                    final ok = await confirmDialog(
+                                      context,
+                                      title: user == null ? 'Remove vault from this device?' : 'Log out?',
+                                      message: user == null
+                                          ? 'Deletes this vault. Without a backup it is gone.'
+                                          : 'Removes vault data from this device. Unsynced changes are lost.',
+                                      confirm: user == null ? 'Delete vault' : 'Log out',
+                                      destructive: true,
+                                    );
+                                    if (ok) await ref.read(accountServiceProvider).logout();
+                                  },
+                                  child: Text(user == null ? 'Remove vault' : 'Log out'),
                                 ),
                               ],
                             ),
-                          )
-                          .animate(key: ValueKey(_errorTick), autoPlay: _errorTick > 0)
-                          .shake(hz: 5, offset: const Offset(10, 0), duration: 420.ms),
-                      if (bio) ...[
-                        const SizedBox(height: 26),
-                        Center(
-                          child: _BiometricButton(
-                            onTap: _busy ? null : _biometric,
-                            label: session.options.biometricWithDeviceCredential
-                                ? 'Fingerprint or device PIN'
-                                : 'Use fingerprint',
-                          ),
-                        ).enter(6),
-                      ],
-                      const SizedBox(height: 18),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          if (session.options.pin)
-                            TextButton(
-                              onPressed: () => setState(() {
-                                _pinMode = !_pinMode;
-                                _error = null;
-                                _ctrl.clear();
-                              }),
-                              child: Text(_pinMode ? 'Use master password' : 'Use PIN'),
-                            ),
-                          TextButton(
-                            style: TextButton.styleFrom(foregroundColor: c.textFaint),
-                            onPressed: () async {
-                              final ok = await confirmDialog(
-                                context,
-                                title: user == null ? 'Remove vault from this device?' : 'Log out?',
-                                message: user == null
-                                    ? 'Deletes this vault. Without a backup it is gone.'
-                                    : 'Removes vault data from this device. Unsynced changes are lost.',
-                                confirm: user == null ? 'Delete vault' : 'Log out',
-                                destructive: true,
-                              );
-                              if (ok) await ref.read(accountServiceProvider).logout();
-                            },
-                            child: Text(user == null ? 'Remove vault' : 'Log out'),
                           ),
                         ],
-                      ).enter(7),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _BiometricButton extends StatelessWidget {
-  const _BiometricButton({required this.onTap, required this.label});
-  final VoidCallback? onTap;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return Pressable(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                    width: 78,
-                    height: 78,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: c.accent.withValues(alpha: 0.5), width: 1.5),
-                    ),
-                  )
-                  .animate(onPlay: (a) => a.repeat())
-                  .scaleXY(begin: 1, end: 1.35, duration: 1800.ms, curve: Curves.easeOut)
-                  .fadeOut(duration: 1800.ms),
-              Container(
-                width: 70,
-                height: 70,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: c.surface2,
-                  border: Border.all(color: c.hairline),
-                  boxShadow: [BoxShadow(color: c.glow, blurRadius: 22, spreadRadius: -8)],
-                ),
-                child: Icon(Icons.fingerprint_rounded, size: 38, color: c.accent),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(label, style: context.t.labelLarge?.copyWith(color: c.textMuted)),
-        ],
       ),
     );
   }

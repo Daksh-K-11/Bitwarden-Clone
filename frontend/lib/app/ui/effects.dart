@@ -82,66 +82,60 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final col = widget.error ? c.danger : c.secure;
-    final top = MediaQuery.paddingOf(context).top + 10;
-    final anim = CurvedAnimation(parent: _in, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn);
+    // Inverse surface: reads instantly on either canvas without colour noise.
+    final bg = c.text;
+    final fg = c.canvas;
+    final iconCol = widget.error ? c.danger : (c.isDark ? c.secure.withValues(alpha: 1) : c.secure);
+    final top = MediaQuery.paddingOf(context).top + 8;
+    final anim = CurvedAnimation(parent: _in, curve: Motion.emphasized, reverseCurve: Curves.easeIn);
     return Positioned(
       top: top,
-      left: 20,
-      right: 20,
+      left: 16,
+      right: 16,
       child: IgnorePointer(
         child: SlideTransition(
-          position: Tween(begin: const Offset(0, -1.4), end: Offset.zero).animate(anim),
+          position: Tween(begin: const Offset(0, -0.35), end: Offset.zero).animate(anim),
           child: FadeTransition(
             opacity: _in,
             child: Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    decoration: BoxDecoration(
-                      color: c.surface3.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: c.hairline),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(5),
-                                decoration: BoxDecoration(color: col.withValues(alpha: 0.18), shape: BoxShape.circle),
-                                child: Icon(widget.icon, size: 16, color: col),
-                              ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                child: Text(
-                                  widget.message,
-                                  style: context.t.bodyMedium?.copyWith(color: c.text, fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (widget.countdown != null)
-                          AnimatedBuilder(
-                            animation: _bar,
-                            builder: (_, _) => LinearProgressIndicator(
-                              value: _bar.value,
-                              minHeight: 3,
-                              color: c.accent,
-                              backgroundColor: Colors.transparent,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 420),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(Radii.md),
+                  boxShadow: [BoxShadow(color: c.shadow, blurRadius: 18, offset: const Offset(0, 6))],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(widget.icon, size: 18, color: widget.error ? c.danger : iconCol),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              widget.message,
+                              style: context.t.bodyMedium?.copyWith(color: fg, fontWeight: FontWeight.w500),
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    if (widget.countdown != null)
+                      AnimatedBuilder(
+                        animation: _bar,
+                        builder: (_, _) => LinearProgressIndicator(
+                          value: _bar.value,
+                          minHeight: 2,
+                          color: fg.withValues(alpha: 0.55),
+                          backgroundColor: Colors.transparent,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -154,14 +148,13 @@ class _ToastState extends State<_Toast> with TickerProviderStateMixin {
 
 // --------------------------------------------------------------- scramble
 
-/// Decodes [text] from random glyphs whenever it changes (visual flourish
-/// only - the scramble glyphs come from a non-crypto RNG and are never used).
+/// Text that crossfades when its value changes (e.g. a regenerated password).
 class ScrambleText extends StatefulWidget {
   const ScrambleText(
     this.text, {
     super.key,
     this.style,
-    this.duration = const Duration(milliseconds: 520),
+    this.duration = const Duration(milliseconds: 140),
     this.maxLines,
   });
   final String text;
@@ -173,39 +166,20 @@ class ScrambleText extends StatefulWidget {
   State<ScrambleText> createState() => _ScrambleTextState();
 }
 
-class _ScrambleTextState extends State<ScrambleText> with SingleTickerProviderStateMixin {
-  static const _glyphs = r'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%&*?';
-  final _rand = math.Random();
-  late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration)..forward();
-
+class _ScrambleTextState extends State<ScrambleText> {
   @override
-  void didUpdateWidget(ScrambleText old) {
-    super.didUpdateWidget(old);
-    if (old.text != widget.text) _c.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _c,
-    builder: (context, _) {
-      final settled = (widget.text.length * Curves.easeOut.transform(_c.value)).floor();
-      final buf = StringBuffer();
-      for (var i = 0; i < widget.text.length; i++) {
-        buf.write(i < settled || widget.text[i] == ' ' ? widget.text[i] : _glyphs[_rand.nextInt(_glyphs.length)]);
-      }
-      return Text(
-        buf.toString(),
-        style: widget.style,
-        maxLines: widget.maxLines,
-        overflow: widget.maxLines == null ? null : TextOverflow.ellipsis,
-      );
-    },
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Motion.fast,
+    switchInCurve: Motion.out,
+    transitionBuilder: (w, a) => FadeTransition(opacity: a, child: w),
+    layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+    child: Text(
+      widget.text,
+      key: ValueKey(widget.text),
+      style: widget.style,
+      maxLines: widget.maxLines,
+      overflow: widget.maxLines == null ? null : TextOverflow.ellipsis,
+    ),
   );
 }
 
@@ -220,12 +194,12 @@ class BlurReveal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: Motion.slow,
-    switchInCurve: Motion.emphasized,
+    duration: Motion.medium,
+    switchInCurve: Motion.out,
     transitionBuilder: (w, a) => AnimatedBuilder(
       animation: a,
       builder: (_, _) => ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: (1 - a.value) * 10, sigmaY: (1 - a.value) * 10),
+        imageFilter: ImageFilter.blur(sigmaX: (1 - a.value) * 4, sigmaY: (1 - a.value) * 4),
         child: Opacity(opacity: a.value, child: w),
       ),
     ),
@@ -236,7 +210,7 @@ class BlurReveal extends StatelessWidget {
 
 // ------------------------------------------------------------------- ring
 
-/// Gradient progress ring that animates to [value] and counts up its label.
+/// Progress ring that animates to [value] and counts up its label.
 class ScoreRing extends StatelessWidget {
   const ScoreRing({super.key, required this.value, this.size = 120, this.stroke = 10, this.color, this.label});
   final double value; // 0..1
@@ -250,16 +224,19 @@ class ScoreRing extends StatelessWidget {
     final c = context.c;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: value.clamp(0, 1)),
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 900),
       curve: Motion.emphasized,
       builder: (context, v, _) => SizedBox.square(
         dimension: size,
         child: CustomPaint(
-          painter: _RingPainter(v, stroke, color ?? c.accent, c.accent2, c.surface3),
+          painter: _RingPainter(v, stroke, color ?? c.accent, c.surface3),
           child: Center(
             child: Text(
               label?.call(v) ?? '${(v * 100).round()}',
-              style: context.t.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: c.text),
+              style: context.t.headlineMedium?.copyWith(
+                color: c.text,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
@@ -269,11 +246,10 @@ class ScoreRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  _RingPainter(this.v, this.stroke, this.a, this.b, this.track);
+  _RingPainter(this.v, this.stroke, this.a, this.track);
   final double v;
   final double stroke;
   final Color a;
-  final Color b;
   final Color track;
 
   @override
@@ -300,12 +276,7 @@ class _RingPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round
-        ..shader = SweepGradient(
-          startAngle: -math.pi / 2,
-          endAngle: -math.pi / 2 + math.pi * 2,
-          colors: [b, a, b],
-          transform: const GradientRotation(-math.pi / 2),
-        ).createShader(rect),
+        ..color = a,
     );
   }
 
@@ -350,15 +321,17 @@ class _SmoothCountdownState extends State<SmoothCountdown> with SingleTickerProv
           dimension: widget.size,
           child: CustomPaint(
             painter: _CountdownPainter(frac, widget.stroke, col, c.surface3),
-            child: Center(
-              child: Text(
-                '$secs',
-                style: context.t.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: urgent ? c.danger : c.textMuted,
-                ),
-              ),
-            ),
+            child: widget.size < 26
+                ? null
+                : Center(
+                    child: Text(
+                      '$secs',
+                      style: context.t.labelSmall?.copyWith(
+                        color: urgent ? c.danger : c.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
           ),
         );
       },

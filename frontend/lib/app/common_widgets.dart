@@ -12,6 +12,7 @@ import '../features/settings/settings_controller.dart';
 import 'lock_guard.dart';
 import 'providers.dart';
 import 'ui/effects.dart';
+import 'ui/surfaces.dart';
 import 'ui/tokens.dart';
 
 export 'ui/effects.dart' show showToast;
@@ -227,7 +228,7 @@ class BusyCard extends StatelessWidget {
           ),
         ),
       ),
-    ).animate().fadeIn(duration: 180.ms).scaleXY(begin: 0.94, curve: Curves.easeOutCubic);
+    ).animate().fadeIn(duration: Motion.fast);
   }
 }
 
@@ -249,17 +250,13 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(22, 22, 16, 10),
+    padding: const EdgeInsets.fromLTRB(Space.page + 4, Space.lg + 2, Space.page, Space.sm),
     child: Row(
       children: [
         Expanded(
           child: Text(
-            text.toUpperCase(),
-            style: context.t.labelSmall?.copyWith(
-              color: context.c.textFaint,
-              letterSpacing: 1.4,
-              fontWeight: FontWeight.w700,
-            ),
+            text,
+            style: context.t.labelMedium?.copyWith(color: context.c.textMuted, fontWeight: FontWeight.w600),
           ),
         ),
         ?trailing,
@@ -284,39 +281,27 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [c.accent.withValues(alpha: 0.28), c.accent.withValues(alpha: 0.02)],
-                    ),
-                    border: Border.all(color: c.accent.withValues(alpha: 0.25)),
-                  ),
-                  child: Icon(icon, size: 40, color: c.accent),
-                )
-                .animate(onPlay: (a) => a.repeat(reverse: true))
-                .moveY(begin: -4, end: 4, duration: 2200.ms, curve: Curves.easeInOutSine),
-            const SizedBox(height: 22),
-            Text(title, style: context.t.titleLarge, textAlign: TextAlign.center),
+            IconBadge(icon, size: 52),
+            const SizedBox(height: Space.lg),
+            Text(title, style: context.t.titleMedium, textAlign: TextAlign.center),
             if (message != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: Space.xs + 2),
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: c.textMuted, height: 1.45),
+                style: context.t.bodyMedium?.copyWith(color: c.textMuted),
               ),
             ],
-            if (action != null) ...[const SizedBox(height: 26), action!],
+            if (action != null) ...[const SizedBox(height: Space.xl), action!],
           ],
-        ).animate().fadeIn(duration: Motion.slow).scaleXY(begin: 0.96, curve: Motion.emphasized),
+        ).animate().fadeIn(duration: Motion.medium),
       ),
     );
   }
 }
 
-/// Gradient avatar for items. No favicon fetching: requesting icons from a
+/// Identity avatar for items: a muted per-name hue as a soft tile with the
+/// initial in that hue. No favicon fetching: requesting icons from a
 /// third-party service would leak which sites are in the vault.
 class ItemAvatar extends StatelessWidget {
   const ItemAvatar({super.key, required this.name, required this.icon, this.size = 44});
@@ -326,30 +311,25 @@ class ItemAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final g = avatarGradient(name);
+    final c = context.c;
+    final hue = avatarHue(name);
+    final ink = c.isDark ? Color.lerp(hue, Colors.white, 0.25)! : Color.lerp(hue, Colors.black, 0.12)!;
     final initial = name.trim().isEmpty ? null : name.trim().characters.first.toUpperCase();
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: g,
-        borderRadius: BorderRadius.circular(size * 0.32),
-        boxShadow: [
-          BoxShadow(
-            color: g.colors.first.withValues(alpha: 0.35),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-            spreadRadius: -6,
-          ),
-        ],
+        color: hue.withValues(alpha: c.isDark ? 0.18 : 0.13),
+        borderRadius: BorderRadius.circular(size * 0.28),
+        border: Border.all(color: hue.withValues(alpha: c.isDark ? 0.22 : 0.16)),
       ),
       alignment: Alignment.center,
       child: initial != null && RegExp(r'[A-Z0-9]').hasMatch(initial)
           ? Text(
               initial,
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.42),
+              style: context.t.titleMedium?.copyWith(color: ink, fontSize: size * 0.42, height: 1),
             )
-          : Icon(icon, size: size * 0.48, color: Colors.white),
+          : Icon(icon, size: size * 0.46, color: ink),
     );
   }
 }
@@ -384,15 +364,14 @@ class StrengthMeter extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: Motion.slow,
                     curve: Motion.emphasized,
-                    height: 5,
+                    height: 4,
                     decoration: BoxDecoration(
                       color: i < filled ? color : c.surface3,
-                      borderRadius: BorderRadius.circular(3),
-                      boxShadow: i < filled ? [BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 6)] : null,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
-                if (i < 4) const SizedBox(width: 5),
+                if (i < 4) const SizedBox(width: 4),
               ],
             ],
           ),
@@ -401,7 +380,7 @@ class StrengthMeter extends StatelessWidget {
             children: [
               AnimatedDefaultTextStyle(
                 duration: Motion.medium,
-                style: context.t.labelMedium!.copyWith(color: color, fontWeight: FontWeight.w800),
+                style: context.t.labelMedium!.copyWith(color: color, fontWeight: FontWeight.w600),
                 child: Text(label),
               ),
               Text('  ·  ${r.entropyBits.round()} bits', style: context.t.labelSmall?.copyWith(color: c.textFaint)),
@@ -433,7 +412,7 @@ class SecretText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final base = TextStyle(fontFamily: 'JetBrainsMono', fontSize: size, letterSpacing: 0.4, color: c.text, height: 1.5);
+    final base = TextStyle(fontFamily: Fonts.mono, fontSize: size, letterSpacing: 0.3, color: c.text, height: 1.5);
     return Text.rich(
       TextSpan(
         children: [
@@ -441,10 +420,10 @@ class SecretText extends StatelessWidget {
             TextSpan(
               text: ch,
               style: RegExp(r'[0-9]').hasMatch(ch)
-                  ? base.copyWith(color: c.accent2)
+                  ? base.copyWith(color: c.accent)
                   : RegExp(r'[A-Za-z]').hasMatch(ch)
                   ? base
-                  : base.copyWith(color: Hues.rose),
+                  : base.copyWith(color: c.warn),
             ),
         ],
       ),

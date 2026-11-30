@@ -99,22 +99,20 @@ flutter:
   # Fonts are bundled (OFL) - never fetched at runtime, which would leak app
   # usage to a third party.
   fonts:
-    - family: Manrope
+    - family: Geist
       fonts:
-        - asset: assets/fonts/manrope-400.ttf
-        - asset: assets/fonts/manrope-500.ttf
+        - asset: assets/fonts/geist-400.otf
+        - asset: assets/fonts/geist-500.otf
           weight: 500
-        - asset: assets/fonts/manrope-600.ttf
+        - asset: assets/fonts/geist-600.otf
           weight: 600
-        - asset: assets/fonts/manrope-700.ttf
+        - asset: assets/fonts/geist-700.otf
           weight: 700
-        - asset: assets/fonts/manrope-800.ttf
-          weight: 800
-    - family: JetBrainsMono
+    - family: GeistMono
       fonts:
-        - asset: assets/fonts/jbmono-400.ttf
-        - asset: assets/fonts/jbmono-600.ttf
-          weight: 600
+        - asset: assets/fonts/geistmono-400.ttf
+        - asset: assets/fonts/geistmono-500.ttf
+          weight: 500
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -101,25 +101,13 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       ),
       floatingActionButton: item.isTrashed
           ? null
-          : Container(
-              decoration: BoxDecoration(
-                gradient: context.c.accentGradient,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(color: context.c.glow, blurRadius: 24, offset: const Offset(0, 10), spreadRadius: -6),
-                ],
-              ),
-              child: FloatingActionButton.extended(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                onPressed: () => context.push('/item/${item.id}/edit'),
-                icon: const Icon(Icons.edit_rounded),
-                label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ).animate().scale(delay: 250.ms, curve: Curves.easeOutBack),
+          : FloatingActionButton.extended(
+              onPressed: () => context.push('/item/${item.id}/edit'),
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              label: const Text('Edit'),
+            ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 140),
-        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 120),
         children: [
           _Header(
             item: item,
@@ -252,7 +240,6 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 for (final a in item.attachments)
                   SettingsTile(
                     icon: _iconFor(a.mimeType),
-                    color: c.accent2,
                     title: a.fileName,
                     subtitle: '${_size(a.size)} · ${DateFormat.yMMMd().format(a.createdAt.toLocal())}',
                     onTap: () async {
@@ -402,13 +389,13 @@ class _QuickActions extends ConsumerWidget {
       if (user.isNotEmpty)
         _QuickAction(
           icon: Icons.person_rounded,
-          label: 'Username',
+          label: 'Copy username',
           onTap: () => copySecret(context, ref, user, 'Username', sensitive: false),
         ),
       if (pass.isNotEmpty)
         _QuickAction(
           icon: Icons.key_rounded,
-          label: 'Password',
+          label: 'Copy password',
           primary: true,
           onTap: () async {
             if (!await gate() || !context.mounted) return;
@@ -418,7 +405,7 @@ class _QuickActions extends ConsumerWidget {
       if (site.isNotEmpty)
         _QuickAction(
           icon: Icons.open_in_new_rounded,
-          label: 'Open',
+          label: 'Open site',
           onTap: () {
             final uri = Uri.tryParse(site.contains('://') ? site : 'https://$site');
             if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
@@ -460,25 +447,21 @@ class _QuickAction extends StatelessWidget {
       child: Container(
         height: 52,
         decoration: BoxDecoration(
-          gradient: primary ? c.accentGradient : null,
-          color: primary ? null : c.surface1,
+          color: primary ? c.accentFill : c.surface1,
           borderRadius: BorderRadius.circular(Radii.md),
-          border: primary ? null : Border.all(color: c.hairline),
-          boxShadow: primary
-              ? [BoxShadow(color: c.glow, blurRadius: 18, spreadRadius: -8, offset: const Offset(0, 8))]
-              : null,
+          border: primary ? null : Border.all(color: c.hairlineStrong),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: primary ? Colors.white : c.accent),
+            Icon(icon, size: 18, color: primary ? c.onAccent : c.text),
             const SizedBox(width: Space.sm),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.t.labelLarge?.copyWith(color: primary ? Colors.white : c.text),
+                style: context.t.labelLarge?.copyWith(color: primary ? c.onAccent : c.text),
               ),
             ),
           ],
@@ -511,7 +494,7 @@ class _MetaRow extends StatelessWidget {
               textAlign: TextAlign.end,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: context.t.bodySmall?.copyWith(color: c.text, fontWeight: FontWeight.w600),
+              style: context.t.bodySmall?.copyWith(color: c.text, fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -593,7 +576,7 @@ class _Header extends ConsumerWidget {
         children: [
           Hero(
             tag: 'avatar-${item.id}',
-            child: ItemAvatar(name: item.name, icon: item.type.template.icon, size: 84),
+            child: ItemAvatar(name: item.name, icon: item.type.template.icon, size: 64),
           ),
           const SizedBox(height: 16),
           DefaultTextStyle.merge(textAlign: TextAlign.center, child: title).enter(1),

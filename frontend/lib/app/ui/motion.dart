@@ -5,22 +5,23 @@ import 'package:material_ui/material_ui.dart';
 import 'tokens.dart';
 
 extension EntranceX on Widget {
-  /// Staggered fade + rise used for lists and screen sections.
-  Widget enter(int index, {double rise = 0.08, Duration? delay}) =>
-      animate(delay: delay ?? Motion.stagger * index.clamp(0, 14))
-          .fadeIn(duration: Motion.medium, curve: Motion.out)
-          .slideY(begin: rise, end: 0, duration: Motion.slow, curve: Motion.emphasized);
+  /// Quiet first-build fade for screen sections. Deliberately subtle: content
+  /// should feel present, not performed. Stagger is capped so deep lists
+  /// never wait on animation.
+  Widget enter(int index, {Duration? delay}) => animate(delay: delay ?? Motion.stagger * index.clamp(0, 5))
+      .fadeIn(duration: Motion.medium, curve: Motion.out)
+      .moveY(begin: 6, end: 0, duration: Motion.medium, curve: Motion.out);
 }
 
-/// Scales down slightly while pressed, with a light haptic tick. Gives every
-/// tappable surface a tactile, physical feel.
+/// Tappable surface with a restrained press response (slight dim + scale)
+/// and a light haptic tick.
 class Pressable extends StatefulWidget {
   const Pressable({
     super.key,
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.scale = 0.965,
+    this.scale = 0.985,
     this.haptic = true,
   });
 
@@ -65,16 +66,19 @@ class _PressableState extends State<Pressable> {
         scale: _down ? widget.scale : 1,
         duration: Motion.fast,
         curve: Curves.easeOut,
-        child: AnimatedOpacity(opacity: _down ? 0.86 : 1, duration: Motion.fast, child: widget.child),
+        child: AnimatedOpacity(opacity: _down ? 0.78 : 1, duration: Motion.fast, child: widget.child),
       ),
     );
   }
 }
 
-/// Fade + gentle upward slide between pages; feels calmer than the default
-/// zoom and keeps spatial continuity.
+/// Short fade with a 2% horizontal glide: reads as "moving deeper" without
+/// theatrics. The outgoing page simply dims.
 class CitadelPageTransitions extends PageTransitionsBuilder {
   const CitadelPageTransitions();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 260);
 
   @override
   Widget buildTransitions<T>(
@@ -85,15 +89,12 @@ class CitadelPageTransitions extends PageTransitionsBuilder {
     Widget child,
   ) {
     final inCurve = CurvedAnimation(parent: animation, curve: Motion.emphasized, reverseCurve: Curves.easeInCubic);
-    final outCurve = CurvedAnimation(parent: secondaryAnimation, curve: Motion.emphasized);
+    final outCurve = CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic);
     return FadeTransition(
-      opacity: Tween(begin: 0.0, end: 1.0).animate(inCurve),
+      opacity: inCurve,
       child: SlideTransition(
-        position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(inCurve),
-        child: FadeTransition(
-          opacity: Tween(begin: 1.0, end: 0.6).animate(outCurve),
-          child: ScaleTransition(scale: Tween(begin: 1.0, end: 0.97).animate(outCurve), child: child),
-        ),
+        position: Tween(begin: const Offset(0.03, 0), end: Offset.zero).animate(inCurve),
+        child: FadeTransition(opacity: Tween(begin: 1.0, end: 0.92).animate(outCurve), child: child),
       ),
     );
   }

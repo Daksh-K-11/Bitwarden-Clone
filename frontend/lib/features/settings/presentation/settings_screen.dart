@@ -52,25 +52,12 @@ class SettingsScreen extends ConsumerWidget {
     final groups = <Widget>[
       // ------------------------------------------------------------ account card
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, Space.sm),
         child: Panel(
-          padding: const EdgeInsets.all(18),
-          gradient: LinearGradient(
-            colors: [
-              c.accent.withValues(alpha: context.isDark ? 0.26 : 0.14),
-              c.surface1,
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          padding: const EdgeInsets.all(Space.lg),
           child: Row(
             children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(gradient: c.accentGradient, borderRadius: BorderRadius.circular(18)),
-                child: const Icon(Icons.shield_rounded, color: Colors.white, size: 28),
-              ),
+              ItemAvatar(name: user?.email ?? 'Citadel', icon: Icons.shield_outlined, size: 48),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -91,7 +78,7 @@ class SettingsScreen extends ConsumerWidget {
                     StatusPill(
                       icon: user == null ? Icons.phone_android_rounded : Icons.cloud_done_rounded,
                       label: user == null ? 'Offline vault' : 'Encrypted sync',
-                      color: user == null ? c.accent2 : c.secure,
+                      color: user == null ? c.textMuted : c.secure,
                     ),
                   ],
                 ),
@@ -112,7 +99,6 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   SettingsSwitch(
                     icon: Icons.fingerprint_rounded,
-                    color: c.accent,
                     title: 'Fingerprint unlock',
                     subtitle: bio.strongBiometric
                         ? 'Releases a key held in secure hardware'
@@ -127,19 +113,17 @@ class SettingsScreen extends ConsumerWidget {
                         : (v) => _toggleBiometric(context, ref, v, allowCredential: !bio.strongBiometric),
                   ),
                   if (bio.deviceCredential && opts.biometric) ...[
-                    Divider(height: 1, indent: 66, color: c.hairline),
+                    Divider(height: 1, indent: 62, color: c.hairline),
                     SettingsSwitch(
                       icon: Icons.pin_outlined,
-                      color: c.accent2,
                       title: 'Allow device PIN as fallback',
                       value: opts.biometricWithDeviceCredential,
                       onChanged: (v) => _toggleBiometric(context, ref, true, allowCredential: v),
                     ),
                   ],
-                  Divider(height: 1, indent: 66, color: c.hairline),
+                  Divider(height: 1, indent: 62, color: c.hairline),
                   SettingsSwitch(
                     icon: Icons.dialpad_rounded,
-                    color: Hues.teal,
                     title: 'App PIN',
                     subtitle: 'Turns itself off after 5 wrong PINs',
                     value: opts.pin,
@@ -156,7 +140,6 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           SettingsTile(
             icon: Icons.timer_outlined,
-            color: c.warn,
             title: 'Lock after inactivity',
             subtitle: choice(AppSettings.timeoutChoices, st.vaultTimeoutSeconds, 's'),
             onTap: () async {
@@ -166,14 +149,12 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsSwitch(
             icon: Icons.phonelink_lock_rounded,
-            color: c.warn,
             title: 'Lock when leaving the app',
             value: st.lockOnBackground,
             onChanged: (v) => set((s) => s.copyWith(lockOnBackground: v)),
           ),
           SettingsTile(
             icon: Icons.lock_rounded,
-            color: c.accent,
             title: 'Lock now',
             onTap: () => ref.read(sessionProvider.notifier).lock(),
           ),
@@ -184,7 +165,6 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           SettingsTile(
             icon: Icons.content_paste_off_rounded,
-            color: Hues.pink,
             title: 'Clear clipboard',
             subtitle: choice(AppSettings.clipboardChoices, st.clipboardClearSeconds, 's'),
             onTap: () async {
@@ -199,7 +179,6 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsSwitch(
             icon: Icons.screenshot_monitor_rounded,
-            color: Hues.pink,
             title: 'Block screenshots',
             subtitle: 'Also hides the app in recent apps',
             value: st.blockScreenshots,
@@ -207,7 +186,6 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsSwitch(
             icon: Icons.manage_search_rounded,
-            color: c.accent2,
             title: 'Search inside notes',
             subtitle: 'Indexed in memory only while unlocked',
             value: st.searchNotes,
@@ -215,7 +193,6 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsSwitch(
             icon: Icons.travel_explore_rounded,
-            color: c.danger,
             title: 'Breach checks',
             subtitle: 'Have I Been Pwned · only a 5-character hash prefix is sent',
             value: st.breachCheckEnabled,
@@ -228,14 +205,12 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           SettingsSwitch(
             icon: Icons.verified_user_outlined,
-            color: c.secure,
             title: 'Authenticate to reveal cards',
             value: st.requireAuthForCards,
             onChanged: (v) => set((s) => s.copyWith(requireAuthForCards: v)),
           ),
           SettingsSwitch(
             icon: Icons.credit_score_outlined,
-            color: c.warn,
             title: 'Allow storing CVV',
             subtitle: 'Off by default - read the warning first',
             value: st.allowCvvStorage,
@@ -259,7 +234,6 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           SettingsSwitch(
             icon: Icons.history_rounded,
-            color: c.accent,
             title: 'Password history',
             subtitle: 'Keeps the last ${st.passwordHistoryMax} passwords per item, encrypted',
             value: st.passwordHistoryEnabled,
@@ -267,7 +241,6 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsTile(
             icon: Icons.attach_file_rounded,
-            color: c.accent2,
             title: 'Attachment size limit',
             subtitle: '${st.attachmentMaxMb} MB',
             onTap: () async {
@@ -281,16 +254,11 @@ class SettingsScreen extends ConsumerWidget {
               if (v != null) await set((s) => s.copyWith(attachmentMaxMb: v));
             },
           ),
-          SettingsTile(
-            icon: Icons.folder_rounded,
-            color: c.warn,
-            title: 'Folders',
-            onTap: () => context.push('/folders'),
-          ),
-          SettingsTile(icon: Icons.sell_rounded, color: Hues.teal, title: 'Tags', onTap: () => context.push('/tags')),
+          SettingsTile(icon: Icons.folder_rounded, title: 'Folders', onTap: () => context.push('/folders')),
+          SettingsTile(icon: Icons.sell_outlined, title: 'Tags', onTap: () => context.push('/tags')),
           SettingsTile(
             icon: Icons.backup_rounded,
-            color: c.secure,
+            color: st.autoBackupEnabled ? null : c.warn,
             title: 'Backup, export & import',
             subtitle: st.autoBackupEnabled ? 'Daily encrypted backup is on' : 'Automatic backup is off',
             onTap: () => context.push('/settings/backups'),
@@ -331,7 +299,6 @@ class SettingsScreen extends ConsumerWidget {
           else ...[
             SettingsTile(
               icon: Icons.sync_rounded,
-              color: c.secure,
               title: 'Sync now',
               subtitle: sync.lastSyncAt == null
                   ? 'Not synced yet'
@@ -341,7 +308,6 @@ class SettingsScreen extends ConsumerWidget {
             SettingsTile(icon: Icons.devices_rounded, title: 'Devices', onTap: () => context.push('/settings/devices')),
             SettingsTile(
               icon: Icons.call_split_rounded,
-              color: c.warn,
               title: 'Sync conflicts',
               onTap: () => context.push('/settings/conflicts'),
             ),
@@ -358,14 +324,12 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsTile(
             icon: Icons.autorenew_rounded,
-            color: c.accent2,
             title: 'Rotate vault key',
             subtitle: 'Re-encrypts every item with a new key',
             onTap: () => _rotate(context, ref),
           ),
           SettingsTile(
             icon: Icons.shield_outlined,
-            color: c.secure,
             title: 'How Citadel protects you',
             onTap: () => context.push('/settings/about-security'),
           ),
@@ -425,7 +389,7 @@ class SettingsScreen extends ConsumerWidget {
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-              child: Text('Settings', style: context.t.headlineLarge).enter(0),
+              child: Text('Settings', style: context.t.headlineSmall),
             ),
           ),
           for (var i = 0; i < groups.length; i++) groups[i].enter(i + 1),

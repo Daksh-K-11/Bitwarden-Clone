@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/common_widgets.dart';
-import '../../../app/ui/effects.dart';
 import '../../../app/providers.dart';
 import '../domain/generators.dart';
 
@@ -106,25 +105,14 @@ class GeneratorScreen extends StatelessWidget {
   const GeneratorScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.transparent,
     body: SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Generate', style: context.t.headlineLarge).enter(0),
-                const SizedBox(height: 6),
-                Text(
-                  'Random from your device\'s secure source.',
-                  style: context.t.bodySmall?.copyWith(color: context.c.textMuted),
-                ).enter(1),
-              ],
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            child: Text('Generator', style: context.t.headlineSmall),
           ),
           const Expanded(child: GeneratorBody()),
         ],
@@ -190,7 +178,7 @@ class GeneratorBody extends ConsumerWidget {
                 )
               : SizedBox(
                   width: 110,
-                  child: GradientButton(label: 'Use', onPressed: st.value.isEmpty ? null : () => onUse!(st.value)),
+                  child: PrimaryButton(label: 'Use', onPressed: st.value.isEmpty ? null : () => onUse!(st.value)),
                 ),
         ).enter(1),
         const SizedBox(height: Space.md),
@@ -504,15 +492,11 @@ class _CharsetToggle extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.medium,
         curve: Motion.out,
-        height: 76,
+        height: 64,
         decoration: BoxDecoration(
-          gradient: on ? c.accentGradient : null,
-          color: on ? null : c.surface1,
+          color: on ? c.tint(c.accent) : c.surface1,
           borderRadius: BorderRadius.circular(Radii.md),
-          border: Border.all(color: on ? Colors.transparent : c.hairline),
-          boxShadow: on
-              ? [BoxShadow(color: c.glow, blurRadius: 16, spreadRadius: -8, offset: const Offset(0, 6))]
-              : null,
+          border: Border.all(color: on ? c.accent.withValues(alpha: 0.55) : c.hairlineStrong),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -521,14 +505,14 @@ class _CharsetToggle extends StatelessWidget {
               glyph,
               style: context
                   .mono(context.t.titleMedium)
-                  .copyWith(color: on ? Colors.white : c.textMuted, fontWeight: FontWeight.w600),
+                  .copyWith(color: on ? c.accent : c.textMuted, fontWeight: FontWeight.w500),
             ),
             const SizedBox(height: Space.xxs),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: context.t.labelSmall?.copyWith(color: on ? Colors.white70 : c.textFaint),
+              style: context.t.labelSmall?.copyWith(color: on ? c.text : c.textFaint),
             ),
           ],
         ),
@@ -548,7 +532,7 @@ class _OptionsPanel extends StatelessWidget {
     child: Column(
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Divider(height: 1, indent: 66, color: context.c.hairline),
+          if (i > 0) Divider(height: 1, indent: 62, color: context.c.hairline),
           children[i],
         ],
       ],
@@ -567,8 +551,8 @@ class _Caption extends StatelessWidget {
   );
 }
 
-/// Hero display of the generated value: decodes from random glyphs on every
-/// regeneration; the refresh button spins.
+/// Display of the generated value. Digits and symbols are tinted so a
+/// password can be read back or typed by hand without ambiguity.
 class _GeneratorDisplay extends StatefulWidget {
   const _GeneratorDisplay({
     required this.value,
@@ -598,45 +582,35 @@ class _GeneratorDisplayState extends State<_GeneratorDisplay> {
   Widget build(BuildContext context) {
     final c = context.c;
     return Panel(
-      padding: const EdgeInsets.all(18),
-      gradient: LinearGradient(
-        colors: [
-          c.accent.withValues(alpha: context.isDark ? 0.20 : 0.10),
-          c.surface1,
-          c.accent2.withValues(alpha: 0.08),
-        ],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
+      padding: const EdgeInsets.fromLTRB(Space.lg + 2, Space.lg + 2, Space.lg, Space.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+            constraints: const BoxConstraints(minHeight: 36),
             child: widget.error != null
                 ? Text(
                     widget.error!,
                     style: TextStyle(color: c.danger, fontWeight: FontWeight.w600),
                   )
-                : ScrambleText(
-                    widget.value,
-                    style: TextStyle(
-                      fontFamily: 'JetBrainsMono',
-                      fontSize: widget.value.length > 28 ? 18 : 22,
-                      fontWeight: FontWeight.w600,
-                      height: 1.45,
-                      color: c.text,
-                      letterSpacing: 0.6,
+                : AnimatedSwitcher(
+                    duration: Motion.fast,
+                    layoutBuilder: (cur, prev) => Stack(alignment: Alignment.topLeft, children: [...prev, ?cur]),
+                    child: Text.rich(
+                      key: ValueKey(widget.value),
+                      _colorize(
+                        widget.value,
+                        context
+                            .mono(widget.value.length > 28 ? context.t.titleMedium : context.t.headlineSmall)
+                            .copyWith(fontWeight: FontWeight.w500, height: 1.45, letterSpacing: 0.3),
+                        c,
+                      ),
                     ),
                   ),
           ),
           if (widget.showStrength) ...[
+            const SizedBox(height: Space.sm),
             StrengthMeter(password: widget.value, showFeedback: false),
-            const SizedBox(height: 4),
-            Text(
-              '≈ ${widget.bits.round()} bits of randomness',
-              style: context.t.labelSmall?.copyWith(color: c.textFaint),
-            ),
           ],
           const SizedBox(height: 14),
           Row(
@@ -650,16 +624,16 @@ class _GeneratorDisplayState extends State<_GeneratorDisplay> {
                 },
                 child: AnimatedRotation(
                   turns: _turns,
-                  duration: const Duration(milliseconds: 600),
+                  duration: const Duration(milliseconds: 380),
                   curve: Motion.emphasized,
-                  child: const Icon(Icons.refresh_rounded, color: Colors.white),
+                  child: Icon(Icons.refresh_rounded, color: c.onAccent, size: 22),
                 ),
               ),
               const SizedBox(width: 10),
               _RoundButton(
                 tooltip: 'Copy',
                 onTap: widget.onCopy,
-                child: Icon(Icons.content_copy_rounded, color: c.text),
+                child: Icon(Icons.content_copy_outlined, color: c.text, size: 20),
               ),
               const Spacer(),
               widget.trailing,
@@ -686,14 +660,12 @@ class _RoundButton extends StatelessWidget {
       child: Pressable(
         onTap: onTap,
         child: Container(
-          width: 50,
-          height: 50,
+          width: 46,
+          height: 46,
           decoration: BoxDecoration(
-            gradient: filled ? c.accentGradient : null,
-            color: filled ? null : c.surface2,
-            borderRadius: BorderRadius.circular(16),
-            border: filled ? null : Border.all(color: c.hairline),
-            boxShadow: filled ? [BoxShadow(color: c.glow, blurRadius: 18, spreadRadius: -6)] : null,
+            color: filled ? c.accentFill : c.surface1,
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: filled ? null : Border.all(color: c.hairlineStrong),
           ),
           alignment: Alignment.center,
           child: child,
@@ -701,4 +673,44 @@ class _RoundButton extends StatelessWidget {
       ),
     );
   }
+}
+
+TextSpan _colorize(String value, TextStyle base, AppColors c) {
+  final spans = <TextSpan>[];
+  Color? kind(String ch) {
+    final u = ch.codeUnitAt(0);
+    if (u >= 48 && u <= 57) return c.accent;
+    final letter = (u >= 65 && u <= 90) || (u >= 97 && u <= 122);
+    if (letter || ch == ' ') return null;
+    return c.warn;
+  }
+
+  var buf = StringBuffer();
+  Color? cur;
+  for (final ch in value.split('')) {
+    final k = kind(ch);
+    if (k != cur && buf.isNotEmpty) {
+      spans.add(
+        TextSpan(
+          text: buf.toString(),
+          style: cur == null ? null : TextStyle(color: cur),
+        ),
+      );
+      buf = StringBuffer();
+    }
+    cur = k;
+    buf.write(ch);
+  }
+  if (buf.isNotEmpty) {
+    spans.add(
+      TextSpan(
+        text: buf.toString(),
+        style: cur == null ? null : TextStyle(color: cur),
+      ),
+    );
+  }
+  return TextSpan(
+    style: base.copyWith(color: c.text),
+    children: spans,
+  );
 }
