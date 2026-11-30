@@ -136,7 +136,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
           autocorrect: false,
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _send(),
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             hintText: 'you@example.com',
             prefixIcon: Icon(Icons.alternate_email_rounded, color: c.textMuted),
@@ -392,12 +392,9 @@ class _CodeBoxes extends StatelessWidget {
                           child: Text(
                             i < text.length ? text[i] : '',
                             key: ValueKey('$i${i < text.length ? text[i] : ''}'),
-                            style: TextStyle(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 26,
-                              fontWeight: FontWeight.w600,
-                              color: busy ? c.textMuted : c.text,
-                            ),
+                            style: context
+                                .mono(context.t.headlineSmall)
+                                .copyWith(fontWeight: FontWeight.w600, color: busy ? c.textMuted : c.text),
                           ),
                         ),
                       ),

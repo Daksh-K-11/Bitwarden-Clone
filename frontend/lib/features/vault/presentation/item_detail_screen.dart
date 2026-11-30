@@ -8,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/ui/effects.dart';
 import '../../../app/ui/payment_card_view.dart';
-import '../../../app/theme.dart';
 import '../../attachments/attachment_service.dart';
 import '../../settings/settings_controller.dart';
 import '../../totp/domain/totp.dart';
@@ -64,7 +63,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     }
     final t = item.type.template;
     final settings = ref.watch(settingsProvider);
-    final s = Theme.of(context).colorScheme;
+    final c = context.c;
     final ctrl = ref.read(vaultProvider.notifier);
     final df = DateFormat.yMMMd().add_jm();
 
@@ -81,7 +80,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               tooltip: item.favorite ? 'Remove from favorites' : 'Add to favorites',
               icon: Icon(
                 item.favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                color: item.favorite ? const Color(0xFFFFC145) : null,
+                color: item.favorite ? c.warn : null,
               ),
               onPressed: () => ctrl.toggleFavorite(item.id),
             ),
@@ -130,32 +129,27 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           ),
           if (item.tagIds.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppTheme.space4, AppTheme.space3, AppTheme.space4, 0),
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.md, Space.page, 0),
               child: Wrap(
-                spacing: 6,
+                alignment: item.type == ItemType.card ? WrapAlignment.start : WrapAlignment.center,
+                spacing: Space.sm,
+                runSpacing: Space.sm,
                 children: [
                   for (final id in item.tagIds)
-                    if (vault.tags[id] case final tag?)
-                      Chip(
-                        visualDensity: VisualDensity.compact,
-                        avatar: CircleAvatar(backgroundColor: Color(tag.color), radius: 5),
-                        label: Text(tag.name),
-                      ),
+                    if (vault.tags[id] case final tag?) _TagPill(name: tag.name, color: Color(tag.color)),
                 ],
               ),
-            ),
+            ).enter(3),
+          if (!item.isTrashed) _QuickActions(item: item, gate: () => _gate(item, t.spec('password'))).enter(3),
           if (item.isTrashed)
             Padding(
-              padding: const EdgeInsets.all(AppTheme.space4),
-              child: Card(
-                color: s.errorContainer.withValues(alpha: 0.5),
-                child: ListTile(
-                  leading: const Icon(Icons.delete_outline_rounded),
-                  title: const Text('In trash'),
-                  subtitle: Text(
-                    'Deleted permanently in ${(trashRetention - DateTime.now().toUtc().difference(item.trashedAt!)).inDays.clamp(0, 30)} days',
-                  ),
-                ),
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
+              child: InfoBanner(
+                icon: Icons.delete_outline_rounded,
+                color: c.danger,
+                text:
+                    'In trash · deleted forever in ${(trashRetention - DateTime.now().toUtc().difference(item.trashedAt!)).inDays.clamp(0, 30)} days',
+                action: TextButton(onPressed: () => _menu('restore', item), child: const Text('Restore')),
               ),
             ),
           if (visibleFields.isNotEmpty) ...[
@@ -182,10 +176,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             _Group(
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(AppTheme.space4),
+                  padding: const EdgeInsets.all(Space.lg),
                   child: TotpConfig.isValid(item.totp!)
                       ? TotpCodeView(config: TotpConfig.parse(item.totp!))
-                      : Text('Invalid TOTP configuration', style: TextStyle(color: s.error)),
+                      : Text('Invalid authenticator key', style: TextStyle(color: c.danger)),
                 ),
               ],
             ),
@@ -220,10 +214,23 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               children: [
                 for (final f in item.customFields)
                   f.type == CustomFieldType.boolean
-                      ? ListTile(
-                          title: Text(f.name),
-                          trailing: Icon(
-                            f.value == 'true' ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  f.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Icon(
+                                f.value == 'true' ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                                color: f.value == 'true' ? c.secure : c.textFaint,
+                              ),
+                            ],
                           ),
                         )
                       : FieldRow(
@@ -243,11 +250,11 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             _Group(
               children: [
                 for (final a in item.attachments)
-                  ListTile(
-                    leading: Icon(_iconFor(a.mimeType)),
-                    title: Text(a.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${_size(a.size)} · ${DateFormat.yMMMd().format(a.createdAt.toLocal())}'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
+                  SettingsTile(
+                    icon: _iconFor(a.mimeType),
+                    color: c.accent2,
+                    title: a.fileName,
+                    subtitle: '${_size(a.size)} · ${DateFormat.yMMMd().format(a.createdAt.toLocal())}',
                     onTap: () async {
                       if (await _gate(item, null) && context.mounted) context.push('/attachment', extra: (item, a));
                     },
@@ -271,21 +278,30 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             ),
           ],
           const SectionHeader('Item information'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4),
-            child: DefaultTextStyle(
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(color: s.onSurfaceVariant),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Created ${df.format(item.createdAt.toLocal())}'),
-                  Text('Updated ${df.format(item.updatedAt.toLocal())}'),
-                  if (item.passwordUpdatedAt != null)
-                    Text('Password updated ${df.format(item.passwordUpdatedAt!.toLocal())}'),
-                  if (item.reprompt) const Text('Re-authentication required to reveal secrets'),
-                ],
+          _Group(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                child: Column(
+                  children: [
+                    _MetaRow(
+                      icon: Icons.add_circle_outline_rounded,
+                      label: 'Created',
+                      value: df.format(item.createdAt.toLocal()),
+                    ),
+                    _MetaRow(icon: Icons.edit_outlined, label: 'Updated', value: df.format(item.updatedAt.toLocal())),
+                    if (item.passwordUpdatedAt != null)
+                      _MetaRow(
+                        icon: Icons.key_rounded,
+                        label: 'Password changed',
+                        value: df.format(item.passwordUpdatedAt!.toLocal()),
+                      ),
+                    if (item.reprompt)
+                      _MetaRow(icon: Icons.verified_user_outlined, label: 'Reveal', value: 'Needs verification'),
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -341,6 +357,167 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       : b < 1024 * 1024
       ? '${(b / 1024).toStringAsFixed(1)} KB'
       : '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+}
+
+class _TagPill extends StatelessWidget {
+  const _TagPill({required this.name, required this.color});
+  final String name;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(99),
+      border: Border.all(color: color.withValues(alpha: 0.30)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(name, style: context.t.labelMedium?.copyWith(fontWeight: FontWeight.w700)),
+      ],
+    ),
+  );
+}
+
+/// One-tap actions under the header: copy username / password, open site.
+class _QuickActions extends ConsumerWidget {
+  const _QuickActions({required this.item, required this.gate});
+  final VaultItem item;
+  final Future<bool> Function() gate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = item.fields['username'] ?? item.fields['email'] ?? '';
+    final pass = item.fields['password'] ?? '';
+    final site = item.uris.isEmpty ? '' : item.uris.first;
+    final actions = <Widget>[
+      if (user.isNotEmpty)
+        _QuickAction(
+          icon: Icons.person_rounded,
+          label: 'Username',
+          onTap: () => copySecret(context, ref, user, 'Username', sensitive: false),
+        ),
+      if (pass.isNotEmpty)
+        _QuickAction(
+          icon: Icons.key_rounded,
+          label: 'Password',
+          primary: true,
+          onTap: () async {
+            if (!await gate() || !context.mounted) return;
+            await copySecret(context, ref, pass, 'Password');
+          },
+        ),
+      if (site.isNotEmpty)
+        _QuickAction(
+          icon: Icons.open_in_new_rounded,
+          label: 'Open',
+          onTap: () {
+            final uri = Uri.tryParse(site.contains('://') ? site : 'https://$site');
+            if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+              launchUrl(uri, mode: LaunchMode.externalApplication);
+            }
+          },
+        ),
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < actions.length; i++) ...[
+            if (i > 0) const SizedBox(width: Space.sm),
+            Flexible(
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: actions[i]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({required this.icon, required this.label, required this.onTap, this.primary = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Pressable(
+      onTap: onTap,
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          gradient: primary ? c.accentGradient : null,
+          color: primary ? null : c.surface1,
+          borderRadius: BorderRadius.circular(Radii.md),
+          border: primary ? null : Border.all(color: c.hairline),
+          boxShadow: primary
+              ? [BoxShadow(color: c.glow, blurRadius: 18, spreadRadius: -8, offset: const Offset(0, 8))]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: primary ? Colors.white : c.accent),
+            const SizedBox(width: Space.sm),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.t.labelLarge?.copyWith(color: primary ? Colors.white : c.text),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({required this.icon, required this.label, required this.value});
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs + 1),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: c.textFaint),
+          const SizedBox(width: Space.md),
+          Text(label, style: context.t.bodySmall),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.t.bodySmall?.copyWith(color: c.text, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Group extends StatelessWidget {
@@ -498,7 +675,7 @@ class _FieldRowState extends ConsumerState<FieldRow> {
                     revealed: _revealed,
                     masked: Text(
                       widget.multiline ? '•••••• •••••••• •••••' : '•' * 12,
-                      style: TextStyle(fontSize: 17, letterSpacing: 2, color: c.textMuted),
+                      style: context.t.bodyLarge?.copyWith(letterSpacing: 2, color: c.textMuted),
                     ),
                     child: SecretText(shown),
                   )

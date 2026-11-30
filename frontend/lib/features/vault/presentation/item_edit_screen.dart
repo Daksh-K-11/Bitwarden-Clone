@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/common_widgets.dart';
 import '../../../app/lock_guard.dart';
-import '../../../app/theme.dart';
 import '../../attachments/attachment_service.dart';
 import '../../generator/presentation/generator_screen.dart';
 import '../../settings/settings_controller.dart';
@@ -174,6 +173,21 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     final t = _item.type.template;
     final settings = ref.watch(settingsProvider);
     final vault = ref.watch(vaultProvider);
+    final c = context.c;
+
+    final detailFields = <Widget>[
+      for (final spec in t.fields)
+        if (spec.requiresSetting == null ||
+            settings.isEnabled(spec.requiresSetting!) ||
+            _fields[spec.key]!.text.isNotEmpty)
+          _field(spec),
+      if (_item.type == ItemType.card && !settings.allowCvvStorage)
+        const InfoBanner(icon: Icons.lock_outline_rounded, text: 'CVV storage is off (Settings > Security).'),
+    ];
+    final tagNames = [
+      for (final id in _item.tagIds)
+        if (vault.tags[id] case final tag?) tag.name,
+    ];
 
     return PopScope(
       canPop: !_dirty,
@@ -200,108 +214,108 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
           title: Text(_isNew ? 'New ${t.label.toLowerCase()}' : 'Edit ${t.label.toLowerCase()}'),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(80, 40)),
-                onPressed: _saving ? null : _save,
-                child: const Text('Save'),
-              ),
+              padding: const EdgeInsets.only(right: Space.md),
+              child: _SaveButton(busy: _saving, onPressed: _save),
             ),
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(AppTheme.space4, AppTheme.space3, AppTheme.space4, 120),
+          padding: const EdgeInsets.only(top: Space.xs, bottom: Space.navClearance),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
-            TextField(
-              controller: _name,
-              autofocus: _isNew && widget.totpUri == null,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) => _touch(),
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            const SizedBox(height: AppTheme.space3),
-            for (final spec in t.fields)
-              if (spec.requiresSetting == null ||
-                  settings.isEnabled(spec.requiresSetting!) ||
-                  _fields[spec.key]!.text.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppTheme.space3),
-                  child: _field(spec),
+            _header(t).enter(0),
+            if (detailFields.isNotEmpty) FieldGroup(title: 'Details', children: detailFields).enter(1),
+            if (t.supportsUris) FieldGroup(title: 'Websites', children: _uriEditors()).enter(2),
+            if (t.supportsTotp) FieldGroup(title: 'Authenticator', children: [_totpEditor()]).enter(3),
+            FieldGroup(
+              title: 'Notes',
+              children: [
+                TextField(
+                  controller: _notes,
+                  minLines: _item.type == ItemType.secureNote ? 8 : 3,
+                  maxLines: null,
+                  onChanged: (_) => _touch(),
+                  decoration: const InputDecoration(hintText: 'Anything else worth keeping'),
                 ),
-            if (_item.type == ItemType.card && !settings.allowCvvStorage)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppTheme.space3),
-                child: Text('CVV storage is off (Settings > Security).', style: Theme.of(context).textTheme.bodySmall),
-              ),
-            if (t.supportsUris) ..._uriEditors(),
-            if (t.supportsTotp) _totpEditor(),
-            const SizedBox(height: AppTheme.space2),
-            TextField(
-              controller: _notes,
-              minLines: _item.type == ItemType.secureNote ? 8 : 3,
-              maxLines: null,
-              onChanged: (_) => _touch(),
-              decoration: const InputDecoration(labelText: 'Notes', alignLabelWithHint: true),
+              ],
             ),
-            const SectionHeader('Custom fields'),
-            _customFieldsEditor(),
-            const SectionHeader('Organize'),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.folder_outlined),
-              title: Text(_item.folderId == null ? 'No folder' : folderPath(_item.folderId!, vault)),
-              trailing: const Icon(Icons.expand_more_rounded),
-              onTap: _pickFolder,
+            FieldGroup(title: 'Custom fields', children: [_customFieldsEditor()]),
+            SettingsGroup(
+              title: 'Organize',
+              children: [
+                SettingsTile(
+                  icon: Icons.folder_rounded,
+                  color: c.warn,
+                  title: 'Folder',
+                  subtitle: _item.folderId == null ? 'None' : folderPath(_item.folderId!, vault),
+                  onTap: _pickFolder,
+                ),
+                SettingsTile(
+                  icon: Icons.sell_rounded,
+                  color: c.accent2,
+                  title: 'Tags',
+                  subtitle: tagNames.isEmpty ? 'None' : tagNames.join(', '),
+                  onTap: _pickTags,
+                ),
+                SettingsSwitch(
+                  icon: Icons.star_rounded,
+                  color: Hues.gold,
+                  title: 'Favorite',
+                  value: _item.favorite,
+                  onChanged: (v) => setState(() {
+                    _item = _item.copyWith(favorite: v);
+                    _dirty = true;
+                  }),
+                ),
+                SettingsSwitch(
+                  icon: Icons.verified_user_rounded,
+                  color: c.secure,
+                  title: 'Verify to reveal',
+                  subtitle: 'Ask for fingerprint before showing secrets',
+                  value: _item.reprompt,
+                  onChanged: (v) => setState(() {
+                    _item = _item.copyWith(reprompt: v);
+                    _dirty = true;
+                  }),
+                ),
+              ],
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.sell_outlined),
-              title: _item.tagIds.isEmpty
-                  ? const Text('No tags')
-                  : Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        for (final id in _item.tagIds)
-                          if (vault.tags[id] case final tag?)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              avatar: CircleAvatar(backgroundColor: Color(tag.color), radius: 5),
-                              label: Text(tag.name),
-                            ),
-                      ],
-                    ),
-              trailing: const Icon(Icons.expand_more_rounded),
-              onTap: _pickTags,
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.star_outline_rounded),
-              title: const Text('Favorite'),
-              value: _item.favorite,
-              onChanged: (v) => setState(() {
-                _item = _item.copyWith(favorite: v);
-                _dirty = true;
-              }),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.verified_user_outlined),
-              title: const Text('Re-authenticate to reveal'),
-              subtitle: const Text('Verify before showing secrets'),
-              value: _item.reprompt,
-              onChanged: (v) => setState(() {
-                _item = _item.copyWith(reprompt: v);
-                _dirty = true;
-              }),
-            ),
-            const SectionHeader('Attachments'),
-            _attachmentsEditor(),
+            _attachmentsGroup(),
           ],
         ),
       ),
     );
   }
+
+  /// Live avatar + large borderless name field.
+  Widget _header(ItemTemplate t) => Padding(
+    padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, Space.lg),
+    child: Row(
+      children: [
+        ItemAvatar(name: _name.text.isEmpty ? t.label : _name.text, icon: t.icon, size: 56),
+        const SizedBox(width: Space.lg),
+        Expanded(
+          child: TextField(
+            controller: _name,
+            autofocus: _isNew && widget.totpUri == null,
+            textCapitalization: TextCapitalization.sentences,
+            style: context.t.headlineSmall,
+            onChanged: (_) => setState(() => _dirty = true),
+            decoration: InputDecoration(
+              hintText: 'Name',
+              hintStyle: context.t.headlineSmall?.copyWith(color: context.c.textFaint),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+              isDense: true,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   // ------------------------------------------------------------ fields
 
@@ -398,7 +412,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
               autocorrect: !spec.isSensitive,
               minLines: multiline ? (obscured ? 1 : 3) : 1,
               maxLines: multiline ? (obscured ? 1 : null) : 1,
-              style: spec.isSensitive && !obscured ? const TextStyle(fontFamily: 'monospace') : null,
+              style: spec.isSensitive && !obscured ? context.mono() : null,
               keyboardType: switch (spec.kind) {
                 FieldKind.email => TextInputType.emailAddress,
                 FieldKind.url => TextInputType.url,
@@ -459,101 +473,94 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
 
   List<Widget> _uriEditors() => [
     for (var i = 0; i < _uris.length; i++)
-      Padding(
-        padding: const EdgeInsets.only(bottom: AppTheme.space3),
-        child: TextField(
-          controller: _uris[i],
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          onChanged: (_) => _touch(),
-          decoration: InputDecoration(
-            labelText: 'Website (URL)',
-            hintText: 'https://example.com',
-            suffixIcon: IconButton(
-              icon: const Icon(Icons.remove_circle_outline_rounded),
-              onPressed: () => setState(() {
-                _uris.removeAt(i).dispose();
-                _dirty = true;
-              }),
-            ),
+      TextField(
+        controller: _uris[i],
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+        onChanged: (_) => _touch(),
+        decoration: InputDecoration(
+          labelText: 'Website',
+          hintText: 'https://example.com',
+          prefixIcon: const Icon(Icons.language_rounded),
+          suffixIcon: IconButton(
+            tooltip: 'Remove',
+            icon: const Icon(Icons.remove_circle_outline_rounded),
+            onPressed: () => setState(() {
+              _uris.removeAt(i).dispose();
+              _dirty = true;
+            }),
           ),
         ),
       ),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: () => setState(() => _uris.add(TextEditingController())),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add website'),
-      ),
+    _AddRowButton(
+      icon: Icons.add_link_rounded,
+      label: 'Add website',
+      onTap: () => setState(() => _uris.add(TextEditingController())),
     ),
   ];
 
   Widget _totpEditor() {
     final totp = _item.totp;
     final valid = totp != null && TotpConfig.isValid(totp);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.space3),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.timer_outlined),
-                const SizedBox(width: AppTheme.space2),
-                Expanded(child: Text('Authenticator key (TOTP)', style: Theme.of(context).textTheme.titleSmall)),
-                if (totp != null)
-                  IconButton(
-                    tooltip: 'Remove',
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () => setState(() {
-                      _item = _item.copyWith(totp: null);
-                      _dirty = true;
-                    }),
-                  ),
-              ],
-            ),
-            if (valid) ...[
-              TotpCodeView(config: TotpConfig.parse(totp), compact: true),
-              Text(_describeTotp(TotpConfig.parse(totp)), style: Theme.of(context).textTheme.bodySmall),
-            ] else
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                    icon: const Icon(Icons.qr_code_scanner_rounded),
-                    label: const Text('Scan QR'),
-                    onPressed: () async {
-                      final uri = await LockGuard.run(ref, () async => context.push<String>('/scan', extra: 'return'));
-                      if (uri != null) {
-                        setState(() {
-                          _item = _item.copyWith(totp: uri);
-                          _dirty = true;
-                        });
-                      }
-                    },
-                  ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                    icon: const Icon(Icons.keyboard_rounded),
-                    label: const Text('Enter key'),
-                    onPressed: () async {
-                      final v = await showTotpEntryDialog(context);
-                      if (v != null) {
-                        setState(() {
-                          _item = _item.copyWith(totp: v);
-                          _dirty = true;
-                        });
-                      }
-                    },
-                  ),
-                ],
+    if (valid) {
+      final cfg = TotpConfig.parse(totp);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: TotpCodeView(config: cfg, compact: true)),
+              IconButton(
+                tooltip: 'Remove',
+                icon: Icon(Icons.delete_outline_rounded, color: context.c.danger),
+                onPressed: () => setState(() {
+                  _item = _item.copyWith(totp: null);
+                  _dirty = true;
+                }),
               ),
-          ],
+            ],
+          ),
+          const SizedBox(height: Space.xs),
+          Text(_describeTotp(cfg), style: context.t.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+            label: const Text('Scan QR'),
+            onPressed: () async {
+              final uri = await LockGuard.run(ref, () async => context.push<String>('/scan', extra: 'return'));
+              if (uri != null) {
+                setState(() {
+                  _item = _item.copyWith(totp: uri);
+                  _dirty = true;
+                });
+              }
+            },
+          ),
         ),
-      ),
+        const SizedBox(width: Space.md),
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const Icon(Icons.keyboard_rounded, size: 20),
+            label: const Text('Enter key'),
+            onPressed: () async {
+              final v = await showTotpEntryDialog(context);
+              if (v != null) {
+                setState(() {
+                  _item = _item.copyWith(totp: v);
+                  _dirty = true;
+                });
+              }
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -568,7 +575,13 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   Widget _customFieldsEditor() {
     final fields = _item.customFields;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (fields.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.sm),
+            child: Text('Extra values like PINs, security answers or IDs.', style: context.t.bodySmall),
+          ),
         ReorderableListView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -584,50 +597,29 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             for (var i = 0; i < fields.length; i++)
               Padding(
                 key: ValueKey(fields[i].id),
-                padding: const EdgeInsets.only(bottom: AppTheme.space3),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: const Padding(
-                        padding: EdgeInsets.only(top: 14, right: 4),
-                        child: Icon(Icons.drag_indicator_rounded),
-                      ),
-                    ),
-                    Expanded(child: _customFieldRow(fields[i])),
-                  ],
-                ),
+                padding: const EdgeInsets.only(bottom: Space.md),
+                child: _customFieldRow(fields[i], i),
               ),
           ],
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: PopupMenuButton<CustomFieldType>(
-            onSelected: (type) => setState(() {
-              final f = CustomField(
-                id: newId(),
-                name: '',
-                type: type,
-                value: type == CustomFieldType.boolean ? 'false' : '',
-              );
-              _cfName[f.id] = TextEditingController();
-              _cfValue[f.id] = TextEditingController(text: f.value);
-              if (f.isSensitive) _obscured.add(f.id);
-              _item = _item.copyWith(customFields: [...fields, f]);
-              _dirty = true;
-            }),
-            itemBuilder: (_) => [
-              for (final t in CustomFieldType.values) PopupMenuItem(value: t, child: Text(_cfLabel(t))),
-            ],
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [Icon(Icons.add_rounded), SizedBox(width: 8), Text('Add field')],
-              ),
-            ),
-          ),
+        PopupMenuButton<CustomFieldType>(
+          onSelected: (type) => setState(() {
+            final f = CustomField(
+              id: newId(),
+              name: '',
+              type: type,
+              value: type == CustomFieldType.boolean ? 'false' : '',
+            );
+            _cfName[f.id] = TextEditingController();
+            _cfValue[f.id] = TextEditingController(text: f.value);
+            if (f.isSensitive) _obscured.add(f.id);
+            _item = _item.copyWith(customFields: [...fields, f]);
+            _dirty = true;
+          }),
+          itemBuilder: (_) => [
+            for (final t in CustomFieldType.values) PopupMenuItem(value: t, child: Text(_cfLabel(t))),
+          ],
+          child: const _AddRowButton(icon: Icons.add_rounded, label: 'Add field'),
         ),
       ],
     );
@@ -644,89 +636,119 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     CustomFieldType.multiline => 'Multiline text',
   };
 
-  Widget _customFieldRow(CustomField f) {
+  Widget _customFieldRow(CustomField f, int index) {
     final obscured = _obscured.contains(f.id);
+    final c = context.c;
     void remove() => setState(() {
       _item = _item.copyWith(customFields: _item.customFields.where((x) => x.id != f.id).toList());
       _dirty = true;
     });
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.space2),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _cfName[f.id],
-                    onChanged: (_) => _touch(),
-                    decoration: InputDecoration(labelText: 'Field name', helperText: _cfLabel(f.type), isDense: true),
-                  ),
-                ),
-                IconButton(icon: const Icon(Icons.delete_outline_rounded), onPressed: remove),
-              ],
-            ),
-            const SizedBox(height: AppTheme.space2),
-            if (f.type == CustomFieldType.boolean)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Value'),
-                value: f.value == 'true',
-                onChanged: (v) => setState(() {
-                  _item = _item.copyWith(
-                    customFields: [for (final x in _item.customFields) x.id == f.id ? x.copyWith(value: '$v') : x],
-                  );
-                  _dirty = true;
-                }),
-              )
-            else
-              TextField(
-                controller: _cfValue[f.id],
-                obscureText: obscured,
-                enableSuggestions: f.type != CustomFieldType.hidden,
-                autocorrect: f.type != CustomFieldType.hidden,
-                minLines: f.type == CustomFieldType.multiline ? 3 : 1,
-                maxLines: f.type == CustomFieldType.multiline ? null : 1,
-                keyboardType: switch (f.type) {
-                  CustomFieldType.email => TextInputType.emailAddress,
-                  CustomFieldType.url => TextInputType.url,
-                  CustomFieldType.number => TextInputType.number,
-                  CustomFieldType.date => TextInputType.datetime,
-                  CustomFieldType.multiline => TextInputType.multiline,
-                  _ => TextInputType.text,
-                },
-                onChanged: (_) => _touch(),
-                decoration: InputDecoration(
-                  labelText: 'Value',
-                  isDense: true,
-                  suffixIcon: f.isSensitive
-                      ? IconButton(
-                          icon: Icon(obscured ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                          onPressed: () => setState(() => obscured ? _obscured.remove(f.id) : _obscured.add(f.id)),
-                        )
-                      : null,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(Space.xs, Space.sm, Space.xs, Space.md),
+      decoration: BoxDecoration(
+        color: c.surface2.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: c.hairline),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              ReorderableDragStartListener(
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.sm),
+                  child: Icon(Icons.drag_indicator_rounded, color: c.textFaint),
                 ),
               ),
-          ],
-        ),
+              Expanded(
+                child: Text(
+                  _cfLabel(f.type).toUpperCase(),
+                  style: context.t.labelSmall?.copyWith(color: c.textFaint, letterSpacing: 1.2),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove field',
+                icon: Icon(Icons.close_rounded, color: c.textMuted, size: 20),
+                onPressed: remove,
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _cfName[f.id],
+                  onChanged: (_) => _touch(),
+                  decoration: const InputDecoration(labelText: 'Name', isDense: true),
+                ),
+                const SizedBox(height: Space.sm),
+                if (f.type == CustomFieldType.boolean)
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                    title: const Text('Checked'),
+                    value: f.value == 'true',
+                    onChanged: (v) => setState(() {
+                      _item = _item.copyWith(
+                        customFields: [for (final x in _item.customFields) x.id == f.id ? x.copyWith(value: '$v') : x],
+                      );
+                      _dirty = true;
+                    }),
+                  )
+                else
+                  TextField(
+                    controller: _cfValue[f.id],
+                    obscureText: obscured,
+                    enableSuggestions: f.type != CustomFieldType.hidden,
+                    autocorrect: f.type != CustomFieldType.hidden,
+                    minLines: f.type == CustomFieldType.multiline ? 3 : 1,
+                    maxLines: f.type == CustomFieldType.multiline ? null : 1,
+                    style: f.isSensitive && !obscured ? context.mono() : null,
+                    keyboardType: switch (f.type) {
+                      CustomFieldType.email => TextInputType.emailAddress,
+                      CustomFieldType.url => TextInputType.url,
+                      CustomFieldType.number => TextInputType.number,
+                      CustomFieldType.date => TextInputType.datetime,
+                      CustomFieldType.multiline => TextInputType.multiline,
+                      _ => TextInputType.text,
+                    },
+                    onChanged: (_) => _touch(),
+                    decoration: InputDecoration(
+                      labelText: 'Value',
+                      isDense: true,
+                      suffixIcon: f.isSensitive
+                          ? IconButton(
+                              icon: Icon(obscured ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                              onPressed: () => setState(() => obscured ? _obscured.remove(f.id) : _obscured.add(f.id)),
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _attachmentsEditor() {
+  Widget _attachmentsGroup() {
     final max = ref.watch(settingsProvider).attachmentMaxMb;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final c = context.c;
+    return SettingsGroup(
+      title: 'Attachments',
+      footer: 'Encrypted on this device · up to $max MB each.',
       children: [
         for (final a in _item.attachments)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.insert_drive_file_outlined),
-            title: Text(a.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text('${(a.size / 1024).toStringAsFixed(1)} KB'),
+          SettingsTile(
+            icon: _fileIcon(a.mimeType),
+            color: c.accent2,
+            title: a.fileName,
+            subtitle: _formatSize(a.size),
             trailing: IconButton(
-              icon: const Icon(Icons.delete_outline_rounded),
+              tooltip: 'Remove',
+              icon: Icon(Icons.delete_outline_rounded, color: c.danger),
               onPressed: () => setState(() {
                 _item = _item.copyWith(attachments: _item.attachments.where((x) => x.id != a.id).toList());
                 if (_addedAttachments.remove(a)) {
@@ -738,39 +760,55 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
               }),
             ),
           ),
-        TextButton.icon(
-          icon: const Icon(Icons.attach_file_rounded),
-          label: Text('Add attachment (max $max MB)'),
-          onPressed: () async {
-            try {
-              final files = await LockGuard.run(ref, () => FilePicker.pickFiles(dialogTitle: 'Attach files'));
-              for (final f in files) {
-                final size = await f.length() ?? 0;
-                if (size > max * 1024 * 1024) throw AttachmentException('${f.name} exceeds the $max MB limit');
-                final bytes = await f.readAsBytes();
-                if (!mounted) return;
-                final meta = await runBusy(
-                  context,
-                  files.length > 1 ? 'Encrypting ${f.name}…' : 'Encrypting file…',
-                  () => ref.read(attachmentServiceProvider).add(itemId: _item.id, fileName: f.name, bytes: bytes),
-                );
-                bytes.fillRange(0, bytes.length, 0);
-                if (!mounted) return;
-                setState(() {
-                  _addedAttachments.add(meta);
-                  _item = _item.copyWith(attachments: [..._item.attachments, meta]);
-                  _dirty = true;
-                });
-              }
-            } catch (e) {
-              if (mounted) showError(context, e);
-            }
-          },
+        SettingsTile(
+          icon: Icons.attach_file_rounded,
+          title: 'Add files',
+          onTap: () => _addAttachments(max),
+          trailing: Icon(Icons.add_rounded, color: c.accent),
         ),
-        Text('Encrypted on this device. Never opened automatically.', style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
+
+  Future<void> _addAttachments(int max) async {
+    try {
+      final files = await LockGuard.run(ref, () => FilePicker.pickFiles(dialogTitle: 'Attach files'));
+      for (final f in files) {
+        final size = await f.length() ?? 0;
+        if (size > max * 1024 * 1024) throw AttachmentException('${f.name} exceeds the $max MB limit');
+        final bytes = await f.readAsBytes();
+        if (!mounted) return;
+        final meta = await runBusy(
+          context,
+          files.length > 1 ? 'Encrypting ${f.name}…' : 'Encrypting file…',
+          () => ref.read(attachmentServiceProvider).add(itemId: _item.id, fileName: f.name, bytes: bytes),
+        );
+        bytes.fillRange(0, bytes.length, 0);
+        if (!mounted) return;
+        setState(() {
+          _addedAttachments.add(meta);
+          _item = _item.copyWith(attachments: [..._item.attachments, meta]);
+          _dirty = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  static IconData _fileIcon(String mime) => mime.startsWith('image/')
+      ? Icons.image_rounded
+      : mime == 'application/pdf'
+      ? Icons.picture_as_pdf_rounded
+      : mime.startsWith('video/')
+      ? Icons.movie_rounded
+      : mime.startsWith('audio/')
+      ? Icons.audiotrack_rounded
+      : Icons.insert_drive_file_rounded;
+
+  static String _formatSize(int bytes) => bytes >= 1024 * 1024
+      ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+      : '${(bytes / 1024).toStringAsFixed(bytes < 10 * 1024 ? 1 : 0)} KB';
 
   Future<void> _pickFolder() async {
     final vault = ref.read(vaultProvider);
@@ -779,33 +817,53 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     final r = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.folder_off_outlined),
-              title: const Text('No folder'),
-              onTap: () => Navigator.pop(c, ''),
-            ),
-            for (final f in folders)
-              ListTile(
-                leading: const Icon(Icons.folder_outlined),
-                title: Text(folderPath(f.id, vault)),
-                selected: f.id == _item.folderId,
-                onTap: () => Navigator.pop(c, f.id),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SheetHeader(title: 'Move to folder'),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.md),
+                  itemCount: folders.length + 2,
+                  itemBuilder: (_, i) {
+                    if (i == 0) {
+                      return PickRow(
+                        icon: Icons.folder_off_rounded,
+                        label: 'No folder',
+                        selected: _item.folderId == null,
+                        onTap: () => Navigator.pop(c, ''),
+                      );
+                    }
+                    if (i == folders.length + 1) {
+                      return PickRow(
+                        icon: Icons.create_new_folder_rounded,
+                        label: 'New folder…',
+                        accent: true,
+                        onTap: () async {
+                          final name = await promptText(c, title: 'New folder');
+                          if (name == null || name.trim().isEmpty) return;
+                          final f = await ref.read(vaultProvider.notifier).saveFolder(name: name);
+                          if (c.mounted) Navigator.pop(c, f.id);
+                        },
+                      );
+                    }
+                    final f = folders[i - 1];
+                    return PickRow(
+                      icon: Icons.folder_rounded,
+                      label: folderPath(f.id, vault),
+                      selected: f.id == _item.folderId,
+                      onTap: () => Navigator.pop(c, f.id),
+                    );
+                  },
+                ),
               ),
-            ListTile(
-              leading: const Icon(Icons.create_new_folder_outlined),
-              title: const Text('New folder...'),
-              onTap: () async {
-                final name = await promptText(c, title: 'New folder');
-                if (name == null || name.trim().isEmpty) return;
-                final f = await ref.read(vaultProvider.notifier).saveFolder(name: name);
-                if (c.mounted) Navigator.pop(c, f.id);
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -821,33 +879,56 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      isScrollControlled: true,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
           final tags = ref.read(vaultProvider).tags.values.toList()..sort((a, b) => a.name.compareTo(b.name));
           return SafeArea(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final t in tags)
-                  CheckboxListTile(
-                    secondary: CircleAvatar(backgroundColor: Color(t.color), radius: 8),
-                    title: Text(t.name),
-                    value: selected.contains(t.id),
-                    onChanged: (v) => set(() => v == true ? selected.add(t.id) : selected.remove(t.id)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SheetHeader(
+                    title: 'Tags',
+                    subtitle: '${selected.length} selected',
+                    trailing: TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
                   ),
-                ListTile(
-                  leading: const Icon(Icons.add_rounded),
-                  title: const Text('New tag...'),
-                  onTap: () async {
-                    final name = await promptText(c, title: 'New tag');
-                    if (name == null || name.trim().isEmpty) return;
-                    final t = await ref
-                        .read(vaultProvider.notifier)
-                        .saveTag(name: name, color: tagPalette[tags.length % tagPalette.length]);
-                    set(() => selected.add(t.id));
-                  },
-                ),
-              ],
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.md),
+                      itemCount: tags.length + 1,
+                      itemBuilder: (_, i) {
+                        if (i == tags.length) {
+                          return PickRow(
+                            icon: Icons.add_rounded,
+                            label: 'New tag…',
+                            accent: true,
+                            onTap: () async {
+                              final name = await promptText(c, title: 'New tag');
+                              if (name == null || name.trim().isEmpty) return;
+                              final t = await ref
+                                  .read(vaultProvider.notifier)
+                                  .saveTag(name: name, color: tagPalette[tags.length % tagPalette.length]);
+                              set(() => selected.add(t.id));
+                            },
+                          );
+                        }
+                        final t = tags[i];
+                        final on = selected.contains(t.id);
+                        return PickRow(
+                          dot: Color(t.color),
+                          label: t.name,
+                          selected: on,
+                          multi: true,
+                          onTap: () => set(() => on ? selected.remove(t.id) : selected.add(t.id)),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
@@ -857,6 +938,72 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       _item = _item.copyWith(tagIds: selected.toList());
       _dirty = true;
     });
+  }
+}
+
+/// Compact gradient "Save" pill for the app bar, with a busy state.
+class _SaveButton extends StatelessWidget {
+  const _SaveButton({required this.busy, required this.onPressed});
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Pressable(
+      onTap: busy ? null : onPressed,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg + 2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: c.accentGradient,
+          borderRadius: BorderRadius.circular(Radii.md),
+          boxShadow: [BoxShadow(color: c.glow, blurRadius: 16, spreadRadius: -6, offset: const Offset(0, 6))],
+        ),
+        child: AnimatedSwitcher(
+          duration: Motion.fast,
+          child: busy
+              ? const SizedBox.square(
+                  key: ValueKey('busy'),
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                )
+              : Text(
+                  'Save',
+                  key: const ValueKey('label'),
+                  style: context.t.labelLarge?.copyWith(color: Colors.white),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Text-style "+ Add …" row used inside form groups.
+class _AddRowButton extends StatelessWidget {
+  const _AddRowButton({required this.icon, required this.label, this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.sm, horizontal: Space.xs),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 20, color: context.c.accent),
+          const SizedBox(width: Space.sm),
+          Text(label, style: context.t.labelLarge?.copyWith(color: context.c.accent)),
+        ],
+      ),
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: onTap == null ? row : InkWell(borderRadius: BorderRadius.circular(Radii.sm), onTap: onTap, child: row),
+    );
   }
 }
 

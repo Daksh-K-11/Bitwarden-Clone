@@ -9,7 +9,8 @@ import '../account_service.dart';
 /// the vault key). Biometrics / PIN are deliberately not accepted: this gates
 /// security-critical actions such as revoking devices.
 Future<bool> confirmMasterPassword(BuildContext context, WidgetRef ref, {required String title}) async {
-  while (context.mounted) {
+  while (true) {
+    if (!context.mounted) return false;
     final pw = await promptText(context, title: title, label: 'Master password', obscure: true, confirm: 'Confirm');
     if (pw == null || pw.isEmpty || !context.mounted) return false;
     try {
@@ -19,5 +20,4 @@ Future<bool> confirmMasterPassword(BuildContext context, WidgetRef ref, {require
       if (context.mounted) showError(context, 'Incorrect master password.');
     }
   }
-  return false;
 }

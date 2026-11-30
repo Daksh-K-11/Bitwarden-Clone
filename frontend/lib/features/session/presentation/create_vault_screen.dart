@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/common_widgets.dart';
 import '../../../app/providers.dart';
-import '../../../app/theme.dart';
 import '../../../core/crypto/kdf_params.dart';
 import '../../account/account_service.dart';
 import '../../security_health/domain/password_strength.dart';
@@ -58,7 +57,6 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
     final preset = ref.watch(settingsProvider).kdfPreset;
     final cloudUser = ref.watch(cloudUserProvider).value;
     final c = context.c;
@@ -84,79 +82,102 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
                 textAlign: TextAlign.center,
                 style: context.t.bodyMedium?.copyWith(color: c.textMuted),
               ).enter(2),
-              const SizedBox(height: 22),
-              const SizedBox(height: AppTheme.space4),
-              TextField(
-                controller: _pw,
-                obscureText: _obscure,
-                enableSuggestions: false,
-                autocorrect: false,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: 'Master password',
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-              ),
-              StrengthMeter(password: _pw.text),
-              const SizedBox(height: AppTheme.space3),
-              TextField(
-                controller: _confirm,
-                obscureText: _obscure,
-                enableSuggestions: false,
-                autocorrect: false,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(labelText: 'Confirm master password'),
-              ),
-              const SizedBox(height: AppTheme.space4),
-              Text('Tip: 5-6 random words make a strong passphrase.', style: TextStyle(color: s.onSurfaceVariant)),
-              const SizedBox(height: AppTheme.space4),
+              const SizedBox(height: Space.xl),
               Panel(
-                color: c.danger.withValues(alpha: 0.10),
+                glass: true,
+                padding: const EdgeInsets.all(Space.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _pw,
+                      obscureText: _obscure,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Master password',
+                        prefixIcon: const Icon(Icons.key_rounded),
+                        suffixIcon: IconButton(
+                          icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                    ),
+                    StrengthMeter(password: _pw.text),
+                    const SizedBox(height: Space.md),
+                    TextField(
+                      controller: _confirm,
+                      obscureText: _obscure,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Confirm',
+                        prefixIcon: const Icon(Icons.done_all_rounded),
+                        suffixIcon: _confirm.text.isEmpty
+                            ? null
+                            : Icon(
+                                _confirm.text == _pw.text ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                                color: _confirm.text == _pw.text ? c.secure : c.danger,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ).enter(3),
+              const SizedBox(height: Space.md),
+              InfoBanner(
+                icon: Icons.lightbulb_outline_rounded,
+                color: c.accent2,
+                text: 'Tip: 5-6 random words make a strong passphrase.',
+              ).enter(4),
+              const SizedBox(height: Space.md),
+              Panel(
+                color: c.danger.withValues(alpha: 0.08),
+                padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, Space.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded, color: c.danger, size: 20),
+                        const SizedBox(width: Space.sm),
+                        Expanded(child: Text('No password recovery', style: context.t.titleSmall)),
+                      ],
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Text(
+                      'Nobody can reset it - not even us. Forget it and your data is lost. Write it down somewhere safe.',
+                      style: context.t.bodySmall?.copyWith(color: c.text),
+                    ),
+                    CheckboxListTile(
+                      value: _ack,
+                      onChanged: (v) => setState(() => _ack = v ?? false),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text('I understand', style: context.t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              ).enter(5),
+              const SizedBox(height: Space.md),
+              Panel(
                 padding: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppTheme.space4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded, color: s.error),
-                          const SizedBox(width: AppTheme.space2),
-                          Text('There is no password recovery', style: Theme.of(context).textTheme.titleSmall),
-                        ],
-                      ),
-                      const SizedBox(height: AppTheme.space2),
-                      const Text(
-                        'Nobody can reset it - not even us. Forget it and your data is lost. Write it down somewhere safe.',
-                      ),
-                      CheckboxListTile(
-                        value: _ack,
-                        onChanged: (v) => setState(() => _ack = v ?? false),
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        title: const Text('I understand my master password cannot be recovered'),
-                      ),
-                    ],
+                child: SettingsTile(
+                  icon: Icons.memory_rounded,
+                  title: 'Key strength',
+                  subtitle: KdfParams.fromPreset(preset, ref.read(cryptoProvider).randomBytes(16)).describe(),
+                  trailing: DropdownButton<KdfPreset>(
+                    value: preset,
+                    underline: const SizedBox.shrink(),
+                    borderRadius: BorderRadius.circular(Radii.md),
+                    items: [for (final p in KdfPreset.values) DropdownMenuItem(value: p, child: Text(p.name))],
+                    onChanged: (p) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(kdfPreset: p)),
                   ),
                 ),
               ),
-              const SizedBox(height: AppTheme.space3),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.memory_rounded),
-                title: const Text('Key derivation strength'),
-                subtitle: Text(KdfParams.fromPreset(preset, ref.read(cryptoProvider).randomBytes(16)).describe()),
-                trailing: DropdownButton<KdfPreset>(
-                  value: preset,
-                  underline: const SizedBox.shrink(),
-                  items: [for (final p in KdfPreset.values) DropdownMenuItem(value: p, child: Text(p.name))],
-                  onChanged: (p) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(kdfPreset: p)),
-                ),
-              ),
-              const SizedBox(height: AppTheme.space4),
+              const SizedBox(height: Space.xl),
               GradientButton(label: 'Create my vault', icon: Icons.lock_rounded, busy: _busy, onPressed: _create),
               if (_busy) ...[
                 const SizedBox(height: 10),

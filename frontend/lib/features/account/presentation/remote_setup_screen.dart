@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/common_widgets.dart';
+import '../../../app/ui/backdrops.dart';
 import '../../../app/providers.dart';
-import '../../../app/theme.dart';
 import '../../../core/crypto/crypto_exceptions.dart';
 import '../../../core/crypto/key_hierarchy.dart';
 import '../account_service.dart';
@@ -51,74 +51,118 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(cloudUserProvider).value;
+    final c = context.c;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Your vault'),
         actions: [
           TextButton(onPressed: () => ref.read(authRepositoryProvider).signOut(), child: const Text('Sign out')),
         ],
       ),
-      body: FutureBuilder<VaultKeyMaterial?>(
-        future: _material,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError) {
-            return EmptyState(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not reach the server',
-              message: 'Check your connection and try again.',
-              action: FilledButton(
-                onPressed: () => setState(() => _material = ref.read(accountServiceProvider).fetchRemoteMaterial()),
-                child: const Text('Retry'),
-              ),
-            );
-          }
-          final m = snap.data;
-          if (m == null) {
-            return EmptyState(
-              icon: Icons.add_moderator_rounded,
-              title: 'Set up your vault',
-              message: '${user?.email ?? 'This account'} has no vault yet. Create a master password to start.',
-              action: FilledButton(
-                onPressed: () => context.push('/setup/create'),
-                child: const Text('Create master password'),
-              ),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(AppTheme.space5),
-            children: [
-              Text('Unlock your vault', style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: AppTheme.space2),
-              Text('Signed in as ${user?.email}.'),
-              const SizedBox(height: AppTheme.space5),
-              TextField(
-                controller: _pw,
-                obscureText: _obscure,
-                autofocus: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                onSubmitted: (_) => _unlock(m),
-                decoration: InputDecoration(
-                  labelText: 'Master password',
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                    onPressed: () => setState(() => _obscure = !_obscure),
+      body: AuroraBackground(
+        intensity: 0.7,
+        child: SafeArea(
+          child: FutureBuilder<VaultKeyMaterial?>(
+            future: _material,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Center(child: VaultEmblem(size: 96, busy: true));
+              }
+              if (snap.hasError) {
+                return EmptyState(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Could not reach the server',
+                  message: 'Check your connection and try again.',
+                  action: FilledButton(
+                    onPressed: () => setState(() => _material = ref.read(accountServiceProvider).fetchRemoteMaterial()),
+                    child: const Text('Retry'),
                   ),
-                ),
-              ),
-              const SizedBox(height: AppTheme.space5),
-              FilledButton(
-                onPressed: _busy ? null : () => _unlock(m),
-                child: _busy
-                    ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Unlock'),
-              ),
-            ],
-          );
-        },
+                );
+              }
+              final m = snap.data;
+              if (m == null) {
+                return EmptyState(
+                  icon: Icons.add_moderator_rounded,
+                  title: 'Set up your vault',
+                  message: '${user?.email ?? 'This account'} has no vault yet.',
+                  action: SizedBox(
+                    width: 260,
+                    child: GradientButton(
+                      label: 'Create master password',
+                      icon: Icons.key_rounded,
+                      onPressed: () => context.push('/setup/create'),
+                    ),
+                  ),
+                );
+              }
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(22, Space.xl, 22, Space.xxl),
+                physics: const BouncingScrollPhysics(),
+                children: [
+                  Center(child: VaultEmblem(size: 96, busy: _busy)).enter(0),
+                  const SizedBox(height: Space.sm),
+                  Text('Unlock your vault', textAlign: TextAlign.center, style: context.t.headlineSmall).enter(1),
+                  const SizedBox(height: Space.sm),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.cloud_done_rounded, size: 16, color: c.secure),
+                      const SizedBox(width: Space.sm),
+                      Flexible(
+                        child: Text(
+                          user?.email ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.t.bodyMedium?.copyWith(color: c.textMuted),
+                        ),
+                      ),
+                    ],
+                  ).enter(2),
+                  const SizedBox(height: Space.xl),
+                  Panel(
+                    glass: true,
+                    padding: const EdgeInsets.all(Space.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _pw,
+                          obscureText: _obscure,
+                          autofocus: true,
+                          enableSuggestions: false,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.go,
+                          onSubmitted: (_) => _unlock(m),
+                          decoration: InputDecoration(
+                            hintText: 'Master password',
+                            prefixIcon: const Icon(Icons.key_rounded),
+                            suffixIcon: IconButton(
+                              icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                              onPressed: () => setState(() => _obscure = !_obscure),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: Space.md),
+                        GradientButton(
+                          label: 'Unlock',
+                          icon: Icons.lock_open_rounded,
+                          busy: _busy,
+                          onPressed: () => _unlock(m),
+                        ),
+                      ],
+                    ),
+                  ).enter(3),
+                  const SizedBox(height: Space.lg),
+                  Text(
+                    'Decrypted on this device only.',
+                    textAlign: TextAlign.center,
+                    style: context.t.bodySmall?.copyWith(color: c.textFaint),
+                  ).enter(4),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

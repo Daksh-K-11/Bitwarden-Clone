@@ -78,38 +78,50 @@ class TagsScreen extends ConsumerWidget {
               title: 'No tags',
               message: 'Tags work across folders and item types. An item can have many.',
             )
-          : ListView(
-              children: [
-                for (final t in tags)
-                  ListTile(
-                    leading: CircleAvatar(backgroundColor: Color(t.color), radius: 10),
-                    title: Text(t.name),
-                    subtitle: Text('${counts[t.id] ?? 0} item(s)'),
-                    onTap: () {
-                      ref.read(vaultFilterProvider.notifier).set(VaultFilter(tagIds: {t.id}));
-                      context.go('/vault');
-                    },
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (v) async {
-                        if (v == 'edit') await _edit(context, ref, tag: t);
-                        if (v == 'delete' && context.mounted) {
-                          final ok = await confirmDialog(
-                            context,
-                            title: 'Delete tag "${t.name}"?',
-                            message: 'Removed from ${counts[t.id] ?? 0} item(s). Items are kept.',
-                            confirm: 'Delete',
-                            destructive: true,
-                          );
-                          if (ok) await ref.read(vaultProvider.notifier).deleteTag(t.id);
-                        }
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, Space.navClearance),
+              itemCount: tags.length,
+              itemBuilder: (context, i) {
+                final t = tags[i];
+                final n = counts[t.id] ?? 0;
+                return Padding(
+                  key: ValueKey(t.id),
+                  padding: const EdgeInsets.only(bottom: Space.sm),
+                  child: Panel(
+                    padding: EdgeInsets.zero,
+                    child: SettingsTile(
+                      icon: Icons.sell_rounded,
+                      color: Color(t.color),
+                      title: t.name,
+                      subtitle: '$n item${n == 1 ? '' : 's'}',
+                      onTap: () {
+                        ref.read(vaultFilterProvider.notifier).set(VaultFilter(tagIds: {t.id}));
+                        context.go('/vault');
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
-                      ],
+                      trailing: PopupMenuButton<String>(
+                        icon: Icon(Icons.more_horiz_rounded, color: context.c.textMuted),
+                        onSelected: (v) async {
+                          if (v == 'edit') await _edit(context, ref, tag: t);
+                          if (v == 'delete' && context.mounted) {
+                            final ok = await confirmDialog(
+                              context,
+                              title: 'Delete tag "${t.name}"?',
+                              message: 'Removed from $n item(s). Items are kept.',
+                              confirm: 'Delete',
+                              destructive: true,
+                            );
+                            if (ok) await ref.read(vaultProvider.notifier).deleteTag(t.id);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'edit', child: Text('Edit')),
+                          PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        ],
+                      ),
                     ),
                   ),
-              ],
+                );
+              },
             ),
     );
   }

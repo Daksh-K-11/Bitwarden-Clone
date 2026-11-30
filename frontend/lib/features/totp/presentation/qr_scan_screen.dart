@@ -1,10 +1,10 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../app/common_widgets.dart';
-import '../../../app/theme.dart';
 import '../../vault/application/vault_controller.dart';
 import '../../vault/domain/item_type.dart';
 import '../domain/totp.dart';
@@ -74,11 +74,49 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
       isScrollControlled: true,
       builder: (c) => DraggableScrollableSheet(
         expand: false,
-        builder: (c, scroll) => ListView(
-          controller: scroll,
+        builder: (c, scroll) => Column(
           children: [
-            for (final l in logins)
-              ListTile(title: Text(l.name), subtitle: Text(l.field('username')), onTap: () => Navigator.pop(c, l.id)),
+            const SheetHeader(title: 'Add to which login?'),
+            Expanded(
+              child: ListView.builder(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.lg),
+                itemCount: logins.length,
+                itemBuilder: (_, i) {
+                  final l = logins[i];
+                  return Padding(
+                    key: ValueKey(l.id),
+                    padding: const EdgeInsets.only(bottom: Space.sm),
+                    child: Panel(
+                      padding: const EdgeInsets.all(Space.md),
+                      onTap: () => Navigator.pop(c, l.id),
+                      child: Row(
+                        children: [
+                          ItemAvatar(name: l.name, icon: l.type.template.icon, size: 40),
+                          const SizedBox(width: Space.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.t.titleSmall),
+                                if (l.field('username').isNotEmpty)
+                                  Text(
+                                    l.field('username'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: c.t.bodySmall,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if ((l.totp ?? '').isNotEmpty) Icon(Icons.timer_rounded, size: 18, color: c.c.warn),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),
@@ -118,53 +156,97 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
                   ),
                 ),
                 Center(
-                  child: Container(
-                    width: 240,
-                    height: 240,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.white, width: 3),
-                      borderRadius: BorderRadius.circular(24),
+                  child:
+                      Container(
+                            width: 250,
+                            height: 250,
+                            decoration: BoxDecoration(
+                              border: Border.all(color: context.c.accent, width: 3),
+                              borderRadius: BorderRadius.circular(Radii.xl),
+                              boxShadow: [BoxShadow(color: context.c.glow, blurRadius: 30, spreadRadius: 2)],
+                            ),
+                          )
+                          .animate(onPlay: (a) => a.repeat(reverse: true))
+                          .scaleXY(begin: 0.97, end: 1.0, duration: 1400.ms, curve: Curves.easeInOutSine),
+                ),
+                Positioned(
+                  left: Space.page,
+                  right: Space.page,
+                  top: Space.lg,
+                  child: Center(
+                    child: Panel(
+                      glass: true,
+                      radius: 99,
+                      padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm + 2),
+                      child: Text('Point at a 2FA QR code', style: context.t.labelLarge),
                     ),
                   ),
                 ),
                 if (_error != null)
                   Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 32,
-                    child: Card(
-                      child: Padding(padding: const EdgeInsets.all(AppTheme.space3), child: Text(_error!)),
+                    left: Space.page,
+                    right: Space.page,
+                    bottom: Space.xxl,
+                    child: Panel(
+                      glass: true,
+                      padding: EdgeInsets.zero,
+                      child: InfoBanner(icon: Icons.error_outline_rounded, color: context.c.danger, text: _error!),
                     ),
                   ),
               ],
             )
           : ListView(
-              padding: const EdgeInsets.all(AppTheme.space5),
+              padding: const EdgeInsets.fromLTRB(22, Space.lg, 22, Space.xxl),
               children: [
-                Icon(Icons.check_circle_rounded, size: 56, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: AppTheme.space3),
-                Text(found.displayName, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
-                if (found.account != null) Text(found.account!, textAlign: TextAlign.center),
-                const SizedBox(height: AppTheme.space4),
-                const Text('Check that this code matches what the website expects:', textAlign: TextAlign.center),
-                const SizedBox(height: AppTheme.space2),
-                Center(child: TotpCodeView(config: found)),
+                Center(child: IconBadge(Icons.verified_rounded, color: context.c.secure, size: 64)).enter(0),
+                const SizedBox(height: Space.md),
                 Text(
-                  '${found.algorithm.name.toUpperCase()} · ${found.digits} digits · ${found.period}s',
+                  found.displayName,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppTheme.space5),
-                if (widget.returnResult)
-                  FilledButton(onPressed: () => context.pop(_uri), child: const Text('Use this key'))
-                else ...[
-                  FilledButton(
-                    onPressed: () => context.pushReplacement('/item/new?type=login', extra: {'totp': _uri!}),
-                    child: const Text('Save as new login'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.t.titleLarge,
+                ).enter(1),
+                if (found.account != null)
+                  Text(
+                    found.account!,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.t.bodyMedium?.copyWith(color: context.c.textMuted),
+                  ).enter(1),
+                const SizedBox(height: Space.xl),
+                Panel(
+                  child: Column(
+                    children: [
+                      Text('Matches the site\'s code?', style: context.t.bodySmall),
+                      const SizedBox(height: Space.sm),
+                      TotpCodeView(config: found),
+                      const SizedBox(height: Space.xs),
+                      Text(
+                        '${found.algorithm.name.toUpperCase()} · ${found.digits} digits · ${found.period}s',
+                        style: context.t.bodySmall?.copyWith(color: context.c.textFaint),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: AppTheme.space3),
-                  OutlinedButton(onPressed: _attachToExisting, child: const Text('Add to an existing login')),
+                ).enter(2),
+                const SizedBox(height: Space.xl),
+                if (widget.returnResult)
+                  GradientButton(label: 'Use this key', icon: Icons.check_rounded, onPressed: () => context.pop(_uri))
+                else ...[
+                  GradientButton(
+                    label: 'Save as new login',
+                    icon: Icons.add_rounded,
+                    onPressed: () => context.pushReplacement('/item/new?type=login', extra: {'totp': _uri!}),
+                  ),
+                  const SizedBox(height: Space.md),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.link_rounded),
+                    onPressed: _attachToExisting,
+                    label: const Text('Add to an existing login'),
+                  ),
                 ],
+                const SizedBox(height: Space.sm),
                 TextButton(
                   onPressed: () {
                     setState(() {

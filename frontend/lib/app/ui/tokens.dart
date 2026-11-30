@@ -106,6 +106,36 @@ extension AppColorsX on BuildContext {
   AppColors get c => Theme.of(this).extension<AppColors>()!;
   TextTheme get t => Theme.of(this).textTheme;
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
+
+  /// Monospaced variant of a text style, for secrets, keys and codes.
+  TextStyle mono([TextStyle? base]) =>
+      (base ?? t.bodyLarge ?? const TextStyle()).copyWith(fontFamily: 'JetBrainsMono', letterSpacing: 0.4);
+}
+
+/// Spacing scale. Use these instead of ad-hoc numbers so rhythm stays even.
+abstract final class Space {
+  static const xxs = 2.0;
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+
+  /// Horizontal page gutter.
+  static const page = 16.0;
+
+  /// Bottom padding for scrollables that sit under the floating nav bar.
+  static const navClearance = 120.0;
+}
+
+/// Fixed identity hues (same in light and dark) for categories and badges.
+abstract final class Hues {
+  static const pink = Color(0xFFFF6CAB);
+  static const teal = Color(0xFF00C6A7);
+  static const gold = Color(0xFFFFC145);
+  static const orange = Color(0xFFFF7A45);
+  static const rose = Color(0xFFFF8FB1);
 }
 
 abstract final class Motion {

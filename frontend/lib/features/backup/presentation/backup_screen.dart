@@ -9,7 +9,6 @@ import 'package:intl/intl.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/lock_guard.dart';
 import '../../../app/providers.dart';
-import '../../../app/theme.dart';
 import '../../../core/crypto/crypto_exceptions.dart';
 import '../../settings/settings_controller.dart';
 import '../../vault/application/vault_controller.dart';
@@ -39,111 +38,167 @@ class BackupScreen extends ConsumerWidget {
       }
     }
 
+    final c = context.c;
     return Scaffold(
-      appBar: AppBar(title: const Text('Backup, export & import')),
+      appBar: AppBar(title: const Text('Backup & export')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 48),
+        padding: const EdgeInsets.only(top: Space.xs, bottom: Space.xxl),
         children: [
-          const SectionHeader('Encrypted backups'),
-          SwitchListTile(
-            secondary: const Icon(Icons.schedule_rounded),
-            title: const Text('Automatic daily backup'),
-            subtitle: Text('Keeps the last ${st.autoBackupKeep}'),
-            value: st.autoBackupEnabled,
-            onChanged: (v) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(autoBackupEnabled: v)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.save_alt_rounded),
-            title: const Text('Back up now'),
-            subtitle: const Text('Includes attachments. Restorable with your master password.'),
-            onTap: () => busy(() async {
-              final f = await svc.createLocalBackup();
-              if (cloudReady) await svc.uploadToCloud(f);
-            }, cloudReady ? 'Backup saved on this device and in the cloud' : 'Backup saved on this device'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.restore_rounded),
-            title: const Text('Restore from a file'),
-            subtitle: const Text('.citadel archives (backups or encrypted exports)'),
-            onTap: () => _restoreFromPicker(context, ref),
-          ),
-          backups.when(
-            loading: () => const LinearProgressIndicator(),
-            error: (e, _) => ListTile(title: Text('$e')),
-            data: (list) => Column(
-              children: [
-                for (final b in list)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(b.name.contains('-auto') ? Icons.schedule_rounded : Icons.inventory_2_outlined),
-                    title: Text(DateFormat.yMMMd().add_jm().format(b.modified)),
-                    subtitle: Text(
-                      '${b.name.split('-').skip(3).join('-').replaceAll('.citadel', '')} · ${(b.size / 1024).toStringAsFixed(0)} KB',
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (v) async {
-                        switch (v) {
-                          case 'verify':
-                            final data = await b.file.readAsBytes();
-                            if (context.mounted) await _verify(context, ref, data);
-                          case 'restore':
-                            final data = await b.file.readAsBytes();
-                            if (context.mounted) await _restore(context, ref, data);
-                          case 'save':
-                            await LockGuard.run(
-                              ref,
-                              () => FilePicker.saveFile(fileName: b.name, bytes: b.file.readAsBytesSync()),
-                            );
-                          case 'delete':
-                            await b.file.delete();
-                            ref.invalidate(_localBackupsProvider);
-                        }
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'verify', child: Text('Verify integrity')),
-                        PopupMenuItem(value: 'restore', child: Text('Restore')),
-                        PopupMenuItem(value: 'save', child: Text('Save a copy...')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
-                      ],
-                    ),
-                  ),
-              ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.sm),
+            child: InfoBanner(
+              icon: Icons.history_rounded,
+              color: c.accent2,
+              text: 'Sync mirrors deletions. Backups let you go back in time.',
             ),
+          ).enter(0),
+          SettingsGroup(
+            title: 'Encrypted backups',
+            children: [
+              SettingsTile(
+                icon: Icons.backup_rounded,
+                color: c.secure,
+                title: 'Back up now',
+                subtitle: cloudReady ? 'This device + cloud · includes files' : 'This device · includes files',
+                onTap: () => busy(() async {
+                  final f = await svc.createLocalBackup();
+                  if (cloudReady) await svc.uploadToCloud(f);
+                  ref.invalidate(_localBackupsProvider);
+                }, cloudReady ? 'Backed up here and in the cloud' : 'Backed up on this device'),
+              ),
+              SettingsSwitch(
+                icon: Icons.schedule_rounded,
+                title: 'Daily backup',
+                subtitle: 'On this device · keeps the last ${st.autoBackupKeep}',
+                value: st.autoBackupEnabled,
+                onChanged: (v) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(autoBackupEnabled: v)),
+              ),
+              SettingsTile(
+                icon: Icons.restore_rounded,
+                color: c.accent2,
+                title: 'Restore from a file',
+                subtitle: '.citadel backup or encrypted export',
+                onTap: () => _restoreFromPicker(context, ref),
+              ),
+            ],
+          ).enter(1),
+          backups.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(Space.xl),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.page),
+              child: InfoBanner(icon: Icons.error_outline_rounded, color: c.danger, text: 'Could not list backups: $e'),
+            ),
+            data: (list) => list.isEmpty
+                ? const SizedBox.shrink()
+                : SettingsGroup(
+                    title: 'On this device',
+                    children: [
+                      for (final b in list)
+                        SettingsTile(
+                          icon: b.name.contains('-auto')
+                              ? Icons.schedule_rounded
+                              : b.name.contains('-pre-')
+                              ? Icons.shield_rounded
+                              : Icons.inventory_2_rounded,
+                          color: b.name.contains('-pre-') ? c.warn : c.accent,
+                          title: DateFormat.MMMd().add_jm().format(b.modified),
+                          subtitle: '${_purposeLabel(b.name)} · ${_kb(b.size)}',
+                          trailing: PopupMenuButton<String>(
+                            icon: Icon(Icons.more_horiz_rounded, color: c.textMuted),
+                            onSelected: (v) async {
+                              switch (v) {
+                                case 'verify':
+                                  final data = await b.file.readAsBytes();
+                                  if (context.mounted) await _verify(context, ref, data);
+                                case 'restore':
+                                  final data = await b.file.readAsBytes();
+                                  if (context.mounted) await _restore(context, ref, data);
+                                case 'save':
+                                  await LockGuard.run(
+                                    ref,
+                                    () => FilePicker.saveFile(fileName: b.name, bytes: b.file.readAsBytesSync()),
+                                  );
+                                case 'delete':
+                                  final ok = await confirmDialog(
+                                    context,
+                                    title: 'Delete this backup?',
+                                    message: 'It cannot be recovered.',
+                                    confirm: 'Delete',
+                                    destructive: true,
+                                  );
+                                  if (!ok) return;
+                                  await b.file.delete();
+                                  ref.invalidate(_localBackupsProvider);
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'verify', child: Text('Verify')),
+                              PopupMenuItem(value: 'restore', child: Text('Restore')),
+                              PopupMenuItem(value: 'save', child: Text('Save a copy…')),
+                              PopupMenuItem(value: 'delete', child: Text('Delete')),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
           ),
-          const SectionHeader('Export'),
-          ListTile(
-            leading: const Icon(Icons.enhanced_encryption_outlined),
-            title: const Text('Encrypted export (recommended)'),
-            subtitle: const Text('Password-protected .citadel archive, includes attachments'),
-            onTap: () => _export(context, ref, 'encrypted'),
+          SettingsGroup(
+            title: 'Export',
+            children: [
+              SettingsTile(
+                icon: Icons.enhanced_encryption_rounded,
+                color: c.secure,
+                title: 'Encrypted export',
+                subtitle: 'Password-protected · includes files',
+                onTap: () => _export(context, ref, 'encrypted'),
+              ),
+              SettingsTile(
+                icon: Icons.data_object_rounded,
+                color: c.danger,
+                title: 'Plain JSON',
+                subtitle: 'Readable by anyone with the file',
+                onTap: () => _export(context, ref, 'json'),
+              ),
+              SettingsTile(
+                icon: Icons.table_chart_rounded,
+                color: c.danger,
+                title: 'Plain CSV (Bitwarden)',
+                subtitle: 'Logins and notes only',
+                onTap: () => _export(context, ref, 'csv'),
+              ),
+            ],
           ),
-          ListTile(
-            leading: Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
-            title: const Text('Unencrypted JSON'),
-            subtitle: const Text('Plaintext - readable by anyone with the file'),
-            onTap: () => _export(context, ref, 'json'),
-          ),
-          ListTile(
-            leading: Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
-            title: const Text('Unencrypted CSV (Bitwarden format)'),
-            subtitle: const Text('Plaintext, logins & notes'),
-            onTap: () => _export(context, ref, 'csv'),
-          ),
-          const SectionHeader('Import'),
-          ListTile(
-            leading: const Icon(Icons.file_download_outlined),
-            title: const Text('Import from file'),
-            subtitle: const Text('Citadel, Bitwarden JSON or CSV'),
-            onTap: () => _import(context, ref),
-          ),
-          const Padding(
-            padding: EdgeInsets.all(AppTheme.space4),
-            child: Text('Sync mirrors deletions everywhere. Backups let you go back in time.'),
+          SettingsGroup(
+            title: 'Import',
+            children: [
+              SettingsTile(
+                icon: Icons.file_download_rounded,
+                color: c.accent2,
+                title: 'Import from file',
+                subtitle: 'Citadel, Bitwarden JSON or CSV',
+                onTap: () => _import(context, ref),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+
+  static String _purposeLabel(String name) {
+    final purpose = name.split('-').skip(3).join('-').replaceAll('.citadel', '');
+    if (purpose == 'auto') return 'Daily';
+    if (purpose == 'manual') return 'Manual';
+    if (purpose.startsWith('pre-')) return 'Before ${purpose.substring(4).replaceAll('-', ' ')}';
+    return purpose;
+  }
+
+  static String _kb(int bytes) => bytes >= 1024 * 1024
+      ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+      : '${(bytes / 1024).toStringAsFixed(0)} KB';
 
   Future<void> _verify(BuildContext context, WidgetRef ref, Uint8List data, {String? password}) async {
     try {
@@ -157,7 +212,7 @@ class BackupScreen extends ConsumerWidget {
         context: context,
         builder: (c) => AlertDialog(
           scrollable: true,
-          icon: const Icon(Icons.verified_rounded, color: Colors.green),
+          icon: Icon(Icons.verified_rounded, color: c.c.secure),
           title: const Text('Backup is intact'),
           content: Text(
             'Created ${DateFormat.yMMMd().add_jm().format(v.header.createdAt.toLocal())}\n'
@@ -255,7 +310,7 @@ class BackupScreen extends ConsumerWidget {
         builder: (c, set) => SafeArea(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.all(AppTheme.space4),
+            padding: const EdgeInsets.all(Space.lg),
             children: [
               Text('What to export', style: Theme.of(c).textTheme.titleLarge),
               const SizedBox(height: 8),
@@ -336,6 +391,7 @@ class BackupScreen extends ConsumerWidget {
           if (context.mounted) showError(context, 'Passwords do not match.');
           return;
         }
+        if (!context.mounted) return;
         final bytes = await runBusy(
           context,
           'Encrypting export…',
@@ -399,7 +455,7 @@ class BackupScreen extends ConsumerWidget {
             '\n\nDelete the source file afterwards.',
         confirm: 'Import',
       );
-      if (!ok) return;
+      if (!ok || !context.mounted) return;
       await runBusy(
         context,
         'Importing…',

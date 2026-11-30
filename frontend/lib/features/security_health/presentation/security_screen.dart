@@ -132,7 +132,7 @@ class SecurityScreen extends ConsumerWidget {
           _Metric(icon: Icons.gpp_bad_outlined, color: c.danger, title: 'Weak passwords', items: report.weak).enter(2),
           _Metric(
             icon: Icons.copy_all_rounded,
-            color: const Color(0xFFFF7A45),
+            color: Hues.orange,
             title: 'Reused passwords',
             items: report.reused.expand((g) => g).toList(),
             detail: report.reused.isEmpty

@@ -76,6 +76,135 @@ class IconBadge extends StatelessWidget {
   }
 }
 
+/// Small uppercase label above a group (shared by every grouped section).
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, Space.sm, 2, Space.sm + 2),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text.toUpperCase(),
+            style: context.t.labelSmall?.copyWith(
+              color: context.c.textFaint,
+              letterSpacing: 1.4,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+/// Titled panel holding form fields with even vertical rhythm.
+class FieldGroup extends StatelessWidget {
+  const FieldGroup({
+    super.key,
+    this.title,
+    this.trailing,
+    required this.children,
+    this.padding = const EdgeInsets.all(Space.lg),
+    this.footer,
+  });
+
+  final String? title;
+  final Widget? trailing;
+  final List<Widget> children;
+  final EdgeInsetsGeometry padding;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Space.page, Space.xs, Space.page, Space.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null) SectionLabel(title!, trailing: trailing),
+        Panel(
+          padding: padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: Space.md), children[i]],
+            ],
+          ),
+        ),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, Space.sm, 6, 0),
+            child: Text(footer!, style: context.t.bodySmall?.copyWith(color: context.c.textFaint)),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Tinted inline notice (warnings, tips, status).
+class InfoBanner extends StatelessWidget {
+  const InfoBanner({super.key, required this.icon, required this.text, this.color, this.action});
+  final IconData icon;
+  final String text;
+  final Color? color;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final col = color ?? context.c.accent;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(Space.md, Space.md, Space.sm, Space.md),
+      decoration: BoxDecoration(
+        color: col.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: col.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: col),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Text(text, style: context.t.bodySmall?.copyWith(color: context.c.text)),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
+/// Title block at the top of a bottom sheet.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader({super.key, required this.title, this.subtitle, this.trailing});
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Space.xl - 2, 0, Space.lg, Space.md),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: context.t.titleLarge),
+              if (subtitle != null) ...[const SizedBox(height: Space.xxs), Text(subtitle!, style: context.t.bodySmall)],
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
 /// Grouped list section (inset-grouped style).
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({super.key, this.title, required this.children, this.footer});
@@ -87,22 +216,11 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, Space.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
-              child: Text(
-                title!.toUpperCase(),
-                style: context.t.labelSmall?.copyWith(
-                  color: c.textFaint,
-                  letterSpacing: 1.4,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+          if (title != null) SectionLabel(title!),
           Panel(
             padding: EdgeInsets.zero,
             child: Column(
@@ -165,6 +283,8 @@ class SettingsTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: context.t.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: destructive ? c.danger : c.text,
@@ -172,7 +292,12 @@ class SettingsTile extends StatelessWidget {
                     ),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(subtitle!, style: context.t.bodySmall?.copyWith(color: c.textMuted)),
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.t.bodySmall?.copyWith(color: c.textMuted),
+                      ),
                     ],
                   ],
                 ),
@@ -287,17 +412,88 @@ class GradientButton extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 10)],
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                          letterSpacing: 0.2,
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.t.titleMedium?.copyWith(color: Colors.white, letterSpacing: 0.2),
                         ),
                       ),
                     ],
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One selectable row in a picker sheet.
+class PickRow extends StatelessWidget {
+  const PickRow({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.dot,
+    this.selected = false,
+    this.multi = false,
+    this.accent = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color? dot;
+  final bool selected;
+  final bool multi;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final tint = accent ? c.accent : (selected ? c.accent : c.textMuted);
+    return Material(
+      color: selected ? c.accent.withValues(alpha: 0.10) : Colors.transparent,
+      borderRadius: BorderRadius.circular(Radii.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
+          child: Row(
+            children: [
+              if (dot != null)
+                Container(
+                  width: 14,
+                  height: 14,
+                  margin: const EdgeInsets.all(Space.xs + 1),
+                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                )
+              else
+                Icon(icon, color: tint, size: 24),
+              const SizedBox(width: Space.md + 2),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: accent ? c.accent : c.text),
+                ),
+              ),
+              if (multi)
+                AnimatedSwitcher(
+                  duration: Motion.fast,
+                  child: Icon(
+                    selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    key: ValueKey(selected),
+                    color: selected ? c.accent : c.textFaint,
+                  ),
+                )
+              else if (selected)
+                Icon(Icons.check_rounded, color: c.accent),
+            ],
           ),
         ),
       ),

@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/common_widgets.dart';
 import '../../../app/providers.dart';
-import '../../../app/theme.dart';
 import '../../../core/db/database.dart';
 import '../../account/account_service.dart';
 import '../../session/session_controller.dart';
@@ -29,7 +28,8 @@ class ConflictsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Sync conflicts')),
       body: conflicts.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) =>
+            EmptyState(icon: Icons.error_outline_rounded, title: 'Could not load conflicts', message: '$e'),
         data: (list) {
           if (list.isEmpty || keys == null) {
             return const EmptyState(
@@ -39,71 +39,98 @@ class ConflictsScreen extends ConsumerWidget {
             );
           }
           final codec = ref.read(recordCodecProvider);
-          return ListView(
-            padding: const EdgeInsets.all(AppTheme.space4),
-            children: [
-              const Text('Edited on two devices at once. Your vault shows the other version; yours is kept here.'),
-              const SizedBox(height: AppTheme.space4),
-              for (final SyncConflict c in list)
-                Builder(
-                  builder: (context) {
-                    final mine = codec.decryptItem(
-                      keys,
-                      c.recordId,
-                      codec.decryptConflict(keys, c.recordId, c.localPayload),
-                    );
-                    final theirs = vault.items[c.recordId];
-                    Future<void> pick(ConflictChoice choice) async {
-                      try {
-                        await ref.read(accountServiceProvider).resolveConflict(c, choice);
-                        ref.invalidate(_conflictsProvider);
-                      } catch (e) {
-                        if (context.mounted) showError(context, e);
-                      }
-                    }
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, Space.xxl),
+            itemCount: list.length + 1,
+            itemBuilder: (context, i) {
+              if (i == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: Space.md),
+                  child: InfoBanner(
+                    icon: Icons.merge_type_rounded,
+                    color: context.c.warn,
+                    text: 'Edited on two devices at once. Your vault shows the other version; yours is kept here.',
+                  ),
+                );
+              }
+              final SyncConflict c = list[i - 1];
+              final mine = codec.decryptItem(keys, c.recordId, codec.decryptConflict(keys, c.recordId, c.localPayload));
+              final theirs = vault.items[c.recordId];
+              final df = DateFormat.MMMd().add_jm();
+              Future<void> pick(ConflictChoice choice) async {
+                try {
+                  await runBusy(
+                    context,
+                    'Resolving…',
+                    () => ref.read(accountServiceProvider).resolveConflict(c, choice),
+                  );
+                  ref.invalidate(_conflictsProvider);
+                } catch (e) {
+                  if (context.mounted) showError(context, e);
+                }
+              }
 
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: AppTheme.space3),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppTheme.space4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(mine.name, style: Theme.of(context).textTheme.titleMedium),
-                            const SizedBox(height: 4),
-                            Text('This device: edited ${DateFormat.yMMMd().add_jm().format(mine.updatedAt.toLocal())}'),
-                            Text(
-                              theirs == null
-                                  ? 'Other device: deleted'
-                                  : 'Other device: edited ${DateFormat.yMMMd().add_jm().format(theirs.updatedAt.toLocal())}',
+              return Padding(
+                key: ValueKey(c.id),
+                padding: const EdgeInsets.only(bottom: Space.md),
+                child: Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          ItemAvatar(name: mine.name, icon: mine.type.template.icon, size: 40),
+                          const SizedBox(width: Space.md),
+                          Expanded(
+                            child: Text(
+                              mine.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.t.titleMedium,
                             ),
-                            if (theirs != null) ..._diff(mine.toJson(), theirs.toJson()),
-                            const SizedBox(height: AppTheme.space3),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                FilledButton.tonal(
-                                  onPressed: () => pick(ConflictChoice.keepMine),
-                                  child: const Text('Keep mine'),
-                                ),
-                                FilledButton.tonal(
-                                  onPressed: () => pick(ConflictChoice.keepTheirs),
-                                  child: const Text('Keep theirs'),
-                                ),
-                                OutlinedButton(
-                                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                                  onPressed: () => pick(ConflictChoice.keepBoth),
-                                  child: const Text('Keep both'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
+                      const SizedBox(height: Space.md),
+                      _VersionRow(label: 'This device', detail: 'edited ${df.format(mine.updatedAt.toLocal())}'),
+                      _VersionRow(
+                        label: 'Other device',
+                        detail: theirs == null ? 'deleted it' : 'edited ${df.format(theirs.updatedAt.toLocal())}',
+                      ),
+                      if (theirs != null) ..._diff(context, mine.toJson(), theirs.toJson()),
+                      const SizedBox(height: Space.md),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                              onPressed: () => pick(ConflictChoice.keepMine),
+                              child: const Text('Mine'),
+                            ),
+                          ),
+                          const SizedBox(width: Space.sm),
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                              onPressed: () => pick(ConflictChoice.keepTheirs),
+                              child: const Text('Theirs'),
+                            ),
+                          ),
+                          const SizedBox(width: Space.sm),
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                              onPressed: () => pick(ConflictChoice.keepBoth),
+                              child: const Text('Both'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-            ],
+              );
+            },
           );
         },
       ),
@@ -111,7 +138,7 @@ class ConflictsScreen extends ConsumerWidget {
   }
 
   /// Names the changed top-level fields (never shows secret values).
-  static List<Widget> _diff(Map<String, dynamic> a, Map<String, dynamic> b) {
+  static List<Widget> _diff(BuildContext context, Map<String, dynamic> a, Map<String, dynamic> b) {
     const ignore = {'updatedAt', 'seq', 'passwordHistory'};
     final changed = <String>[];
     for (final k in {...a.keys, ...b.keys}) {
@@ -126,6 +153,32 @@ class ConflictsScreen extends ConsumerWidget {
         changed.add(k);
       }
     }
-    return changed.isEmpty ? [] : [const SizedBox(height: 6), Text('Differs in: ${changed.join(', ')}')];
+    return changed.isEmpty
+        ? []
+        : [const SizedBox(height: Space.sm), Text('Differs in: ${changed.join(', ')}', style: context.t.bodySmall)];
   }
+}
+
+class _VersionRow extends StatelessWidget {
+  const _VersionRow({required this.label, required this.detail});
+  final String label;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: Space.xxs),
+    child: Row(
+      children: [
+        SizedBox(width: 96, child: Text(label, style: context.t.bodySmall)),
+        Expanded(
+          child: Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.t.bodySmall?.copyWith(color: context.c.text, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
 }

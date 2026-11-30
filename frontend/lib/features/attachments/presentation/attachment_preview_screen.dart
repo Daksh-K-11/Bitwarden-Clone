@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/common_widgets.dart';
 import '../../../app/lock_guard.dart';
-import '../../../app/theme.dart';
 import '../../vault/application/vault_controller.dart';
 import '../../vault/domain/vault_models.dart';
 import '../attachment_service.dart';
@@ -118,10 +117,10 @@ class _AttachmentPreviewScreenState extends ConsumerState<AttachmentPreviewScree
           ? InteractiveViewer(child: Center(child: Image.memory(_bytes!, gaplessPlayback: true)))
           : _isText
           ? SingleChildScrollView(
-              padding: const EdgeInsets.all(AppTheme.space4),
+              padding: const EdgeInsets.all(Space.lg),
               child: SelectableText(
                 utf8.decode(_bytes!, allowMalformed: true),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                style: context.mono(context.t.bodySmall),
               ),
             )
           : EmptyState(

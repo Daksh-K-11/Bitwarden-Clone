@@ -126,7 +126,7 @@ class _NavItem extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.fade,
                               softWrap: false,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
+                              style: context.t.labelLarge?.copyWith(color: Colors.white),
                             ),
                           )
                         : const SizedBox.shrink(),

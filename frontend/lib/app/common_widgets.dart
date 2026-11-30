@@ -366,7 +366,7 @@ class StrengthMeter extends StatelessWidget {
     final c = context.c;
     final (label, color) = switch (r.level) {
       StrengthLevel.veryWeak => ('Very weak', c.danger),
-      StrengthLevel.weak => ('Weak', const Color(0xFFFF7A45)),
+      StrengthLevel.weak => ('Weak', Hues.orange),
       StrengthLevel.fair => ('Fair', c.warn),
       StrengthLevel.strong => ('Strong', c.secure),
       StrengthLevel.veryStrong => ('Excellent', c.secure),
@@ -444,7 +444,7 @@ class SecretText extends StatelessWidget {
                   ? base.copyWith(color: c.accent2)
                   : RegExp(r'[A-Za-z]').hasMatch(ch)
                   ? base
-                  : base.copyWith(color: const Color(0xFFFF8FB1)),
+                  : base.copyWith(color: Hues.rose),
             ),
         ],
       ),

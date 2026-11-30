@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/ui/floating_nav_bar.dart';
 import '../../../app/common_widgets.dart';
-import '../../../app/theme.dart';
 import '../../attachments/attachment_service.dart';
 import '../../backup/backup_service.dart';
 import '../../session/session_controller.dart';
@@ -458,26 +457,35 @@ class _SyncIndicator extends StatelessWidget {
 
 /// Returns a folder id, '' for "No folder", or null if cancelled.
 Future<String?> pickFolder(BuildContext context, WidgetRef ref) {
-  final folders = ref.read(vaultProvider).folders.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+  final vault = ref.read(vaultProvider);
+  final folders = vault.folders.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   return showModalBottomSheet<String>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     builder: (c) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.folder_off_outlined),
-            title: const Text('No folder'),
-            onTap: () => Navigator.pop(c, ''),
-          ),
-          for (final f in folders)
-            ListTile(
-              leading: const Icon(Icons.folder_outlined),
-              title: Text(folderPath(f.id, ref.read(vaultProvider))),
-              onTap: () => Navigator.pop(c, f.id),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SheetHeader(title: 'Move to folder'),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.md),
+                itemCount: folders.length + 1,
+                itemBuilder: (_, i) => i == 0
+                    ? PickRow(icon: Icons.folder_off_rounded, label: 'No folder', onTap: () => Navigator.pop(c, ''))
+                    : PickRow(
+                        icon: Icons.folder_rounded,
+                        label: folderPath(folders[i - 1].id, vault),
+                        onTap: () => Navigator.pop(c, folders[i - 1].id),
+                      ),
+              ),
             ),
-        ],
+          ],
+        ),
       ),
     ),
   );
@@ -657,15 +665,38 @@ class NavigationDrawerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(left: 12.0 + indent * 16, right: 12),
-    child: ListTile(
-      dense: true,
-      selected: selected,
-      selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-      shape: const StadiumBorder(),
-      leading: Icon(icon, size: 22),
-      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: count == null ? null : Text('$count', style: Theme.of(context).textTheme.labelMedium),
-      onTap: onTap,
+    child: Material(
+      color: selected ? context.c.accent.withValues(alpha: 0.14) : Colors.transparent,
+      borderRadius: BorderRadius.circular(Radii.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Radii.md),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md - 1),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: selected ? context.c.accent : context.c.textMuted),
+              const SizedBox(width: Space.md + 2),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.t.bodyLarge?.copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? context.c.text : context.c.textMuted,
+                  ),
+                ),
+              ),
+              if (count != null)
+                Text(
+                  '$count',
+                  style: context.t.labelMedium?.copyWith(color: selected ? context.c.accent : context.c.textFaint),
+                ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -678,66 +709,84 @@ class _FilterSheet extends ConsumerWidget {
     final c = ref.read(vaultFilterProvider.notifier);
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(AppTheme.space4, 0, AppTheme.space4, AppTheme.space4),
+        padding: const EdgeInsets.only(bottom: Space.lg),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Text('Filter & sort', style: Theme.of(context).textTheme.titleLarge),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => c.set(VaultFilter(section: f.section, query: f.query)),
-                  child: const Text('Reset'),
-                ),
-              ],
+            SheetHeader(
+              title: 'Filter & sort',
+              trailing: TextButton(
+                onPressed: () => c.set(VaultFilter(section: f.section, query: f.query)),
+                child: const Text('Reset'),
+              ),
             ),
-            const SizedBox(height: AppTheme.space3),
-            Text('Item types', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: AppTheme.space2),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final t in ItemType.values)
-                  FilterChip(
-                    label: Text(t.template.label),
-                    selected: f.types.contains(t),
-                    onSelected: (on) =>
-                        c.update((x) => x.copyWith(types: on ? {...x.types, t} : (x.types.toSet()..remove(t)))),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.page),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionLabel('Item types'),
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: [
+                      for (final t in ItemType.values)
+                        FilterChip(
+                          avatar: Icon(t.template.icon, size: 16),
+                          label: Text(t.template.label),
+                          selected: f.types.contains(t),
+                          showCheckmark: false,
+                          onSelected: (on) =>
+                              c.update((x) => x.copyWith(types: on ? {...x.types, t} : (x.types.toSet()..remove(t)))),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: AppTheme.space4),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Favorites only'),
-              value: f.favoritesOnly,
-              onChanged: (v) => c.update((x) => x.copyWith(favoritesOnly: v)),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('With authenticator (TOTP)'),
-              value: f.withTotpOnly,
-              onChanged: (v) => c.update((x) => x.copyWith(withTotpOnly: v)),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Modified in the last 30 days'),
-              value: f.modifiedWithinDays == 30,
-              onChanged: (v) => c.update((x) => x.copyWith(modifiedWithinDays: () => v ? 30 : null)),
-            ),
-            const SizedBox(height: AppTheme.space2),
-            Text('Sort by', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: AppTheme.space2),
-            SegmentedButton<SortOrder>(
-              segments: const [
-                ButtonSegment(value: SortOrder.name, label: Text('Name')),
-                ButtonSegment(value: SortOrder.recentlyModified, label: Text('Modified')),
-                ButtonSegment(value: SortOrder.recentlyCreated, label: Text('Created')),
-              ],
-              selected: {f.sort},
-              onSelectionChanged: (s) => c.update((x) => x.copyWith(sort: s.first)),
+                  const SizedBox(height: Space.lg),
+                  const SectionLabel('Show only'),
+                  Panel(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        SettingsSwitch(
+                          icon: Icons.star_rounded,
+                          color: Hues.gold,
+                          title: 'Favorites',
+                          value: f.favoritesOnly,
+                          onChanged: (v) => c.update((x) => x.copyWith(favoritesOnly: v)),
+                        ),
+                        Divider(height: 1, indent: 66, color: context.c.hairline),
+                        SettingsSwitch(
+                          icon: Icons.timer_rounded,
+                          color: context.c.accent2,
+                          title: 'With 2FA codes',
+                          value: f.withTotpOnly,
+                          onChanged: (v) => c.update((x) => x.copyWith(withTotpOnly: v)),
+                        ),
+                        Divider(height: 1, indent: 66, color: context.c.hairline),
+                        SettingsSwitch(
+                          icon: Icons.update_rounded,
+                          color: context.c.secure,
+                          title: 'Changed in last 30 days',
+                          value: f.modifiedWithinDays == 30,
+                          onChanged: (v) => c.update((x) => x.copyWith(modifiedWithinDays: () => v ? 30 : null)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: Space.lg),
+                  const SectionLabel('Sort by'),
+                  SegmentedButton<SortOrder>(
+                    segments: const [
+                      ButtonSegment(value: SortOrder.name, label: Text('Name')),
+                      ButtonSegment(value: SortOrder.recentlyModified, label: Text('Modified')),
+                      ButtonSegment(value: SortOrder.recentlyCreated, label: Text('Created')),
+                    ],
+                    selected: {f.sort},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (s) => c.update((x) => x.copyWith(sort: s.first)),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -814,18 +863,18 @@ class _CategoryStrip extends ConsumerWidget {
     final filter = ref.read(vaultFilterProvider.notifier);
     Color tint(ItemType t) => switch (t) {
       ItemType.login => c.accent,
-      ItemType.card => const Color(0xFFFF6CAB),
+      ItemType.card => Hues.pink,
       ItemType.identity => c.secure,
       ItemType.secureNote => c.warn,
       ItemType.sshKey => c.accent2,
-      _ => const Color(0xFF00C6A7),
+      _ => Hues.teal,
     };
     final tiles = <(IconData, String, int, Color, VoidCallback)>[
       (
         Icons.star_rounded,
         'Favorites',
         favs,
-        const Color(0xFFFFC145),
+        Hues.gold,
         () => filter.set(const VaultFilter(section: VaultSection.favorites)),
       ),
       for (final t in const [

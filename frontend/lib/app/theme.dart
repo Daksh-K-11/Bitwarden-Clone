@@ -97,7 +97,7 @@ abstract final class AppTheme {
           backgroundColor: c.accent,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          textStyle: text.labelLarge?.copyWith(fontSize: 15.5),
+          textStyle: text.titleSmall,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -107,7 +107,7 @@ abstract final class AppTheme {
           side: BorderSide(color: c.hairline, width: 1.2),
           backgroundColor: c.surface1,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          textStyle: text.labelLarge?.copyWith(fontSize: 15.5),
+          textStyle: text.titleSmall,
         ),
       ),
       textButtonTheme: TextButtonThemeData(

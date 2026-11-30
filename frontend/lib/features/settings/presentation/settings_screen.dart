@@ -139,7 +139,7 @@ class SettingsScreen extends ConsumerWidget {
                   Divider(height: 1, indent: 66, color: c.hairline),
                   SettingsSwitch(
                     icon: Icons.dialpad_rounded,
-                    color: const Color(0xFF00C6A7),
+                    color: Hues.teal,
                     title: 'App PIN',
                     subtitle: 'Turns itself off after 5 wrong PINs',
                     value: opts.pin,
@@ -184,7 +184,7 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           SettingsTile(
             icon: Icons.content_paste_off_rounded,
-            color: const Color(0xFFFF6CAB),
+            color: Hues.pink,
             title: 'Clear clipboard',
             subtitle: choice(AppSettings.clipboardChoices, st.clipboardClearSeconds, 's'),
             onTap: () async {
@@ -199,7 +199,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           SettingsSwitch(
             icon: Icons.screenshot_monitor_rounded,
-            color: const Color(0xFFFF6CAB),
+            color: Hues.pink,
             title: 'Block screenshots',
             subtitle: 'Also hides the app in recent apps',
             value: st.blockScreenshots,
@@ -287,12 +287,7 @@ class SettingsScreen extends ConsumerWidget {
             title: 'Folders',
             onTap: () => context.push('/folders'),
           ),
-          SettingsTile(
-            icon: Icons.sell_rounded,
-            color: const Color(0xFF00C6A7),
-            title: 'Tags',
-            onTap: () => context.push('/tags'),
-          ),
+          SettingsTile(icon: Icons.sell_rounded, color: Hues.teal, title: 'Tags', onTap: () => context.push('/tags')),
           SettingsTile(
             icon: Icons.backup_rounded,
             color: c.secure,
@@ -503,7 +498,9 @@ class SettingsScreen extends ConsumerWidget {
     }
     try {
       final s = ref.read(sessionProvider);
-      if (s is SessionUnlocked) await runBusy(context, 'Setting PIN…', () => unlock.enablePin(s.keys, pin));
+      if (s is SessionUnlocked && context.mounted) {
+        await runBusy(context, 'Setting PIN…', () => unlock.enablePin(s.keys, pin));
+      }
     } catch (e) {
       if (context.mounted) showError(context, e);
     }
@@ -542,6 +539,7 @@ class SettingsScreen extends ConsumerWidget {
       if (context.mounted) showError(context, 'Passwords do not match.');
       return;
     }
+    if (!context.mounted) return;
     try {
       await runBusy(
         context,
@@ -573,7 +571,7 @@ class SettingsScreen extends ConsumerWidget {
       obscure: true,
       confirm: 'Rotate',
     );
-    if (pw == null) return;
+    if (pw == null || !context.mounted) return;
     try {
       await runBusy(context, 'Re-encrypting vault…', () => ref.read(accountServiceProvider).rotateVaultKey(pw));
       if (context.mounted) showInfo(context, 'Vault key rotated.');

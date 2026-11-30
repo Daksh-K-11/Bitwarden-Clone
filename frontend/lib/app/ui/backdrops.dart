@@ -69,7 +69,7 @@ class _AuroraPainter extends CustomPainter {
 
     blob(colors.accent, 0.15, 0.12, 0.95, 0);
     blob(colors.accent2, 0.95, 0.30, 0.85, 2.1);
-    blob(const Color(0xFFFF6CAB), 0.30, 0.95, 0.75, 4.2);
+    blob(Hues.pink, 0.30, 0.95, 0.75, 4.2);
   }
 
   @override

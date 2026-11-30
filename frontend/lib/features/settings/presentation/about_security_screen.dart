@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/theme.dart';
+import '../../../app/common_widgets.dart';
 
 /// Plain-language summary of the security model (full detail: docs/SECURITY.md).
 class AboutSecurityScreen extends StatelessWidget {
@@ -26,7 +26,7 @@ class AboutSecurityScreen extends StatelessWidget {
       'The cloud only ever sees ciphertext',
       'Firebase stores encrypted records and minimal sync metadata (ids, revision numbers, timestamps). '
           'Attachments and backups are encrypted on the device before they are uploaded to object storage. '
-          'Your account password (sign-in) and your master password (encryption) are completely separate.',
+          'Sign-in uses a one-time email code; it proves who you are but cannot decrypt anything.',
     ),
     (
       Icons.fingerprint_rounded,
@@ -52,42 +52,42 @@ class AboutSecurityScreen extends StatelessWidget {
       Icons.devices_other_rounded,
       'Limits of revocation and deletion',
       'Revoking a device stops it syncing and makes it wipe its vault when it next connects, but a device that '
-          'never reconnects keeps whatever it already decrypted. Deleting your account removes server-side data; '
-          'backups or exports you saved elsewhere cannot be deleted remotely.',
+          'never reconnects keeps whatever it already decrypted. Revoking needs your master password. Deleted '
+          'accounts are locked, restorable for 30 days, then erased; exports you saved elsewhere are not reachable.',
     ),
   ];
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Security model')),
-    body: ListView(
-      padding: const EdgeInsets.all(AppTheme.space4),
-      children: [
-        for (final (icon, title, body) in _sections)
-          Card(
-            margin: const EdgeInsets.only(bottom: AppTheme.space3),
-            child: Padding(
-              padding: const EdgeInsets.all(AppTheme.space4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(icon, color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: AppTheme.space4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: Theme.of(context).textTheme.titleSmall),
-                        const SizedBox(height: 6),
-                        Text(body),
-                      ],
-                    ),
+    body: ListView.builder(
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, Space.xxl),
+      itemCount: _sections.length,
+      itemBuilder: (context, i) {
+        final (icon, title, body) = _sections[i];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: Space.md),
+          child: Panel(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconBadge(icon, color: i == 5 ? context.c.danger : context.c.accent),
+                const SizedBox(width: Space.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: context.t.titleSmall),
+                      const SizedBox(height: Space.xs + 2),
+                      Text(body, style: context.t.bodySmall?.copyWith(color: context.c.textMuted, height: 1.5)),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-      ],
+          ).enter(i),
+        );
+      },
     ),
   );
 }

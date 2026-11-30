@@ -198,7 +198,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                                   autocorrect: false,
                                   textInputAction: TextInputAction.go,
                                   keyboardType: _pinMode ? TextInputType.number : TextInputType.visiblePassword,
-                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: 0.4),
+                                  style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.4),
                                   onSubmitted: (_) => _submit(),
                                   decoration: InputDecoration(
                                     hintText: _pinMode ? 'Enter your PIN' : 'Master password',
