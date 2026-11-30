@@ -150,3 +150,17 @@ def test_rate_limit(ctx):
     body = {"kind": "attachment", "objectId": OID}
     codes = [client.post("/v1/storage/download-url", headers=H, json=body).status_code for _ in range(5)]
     assert codes[:3] == [200, 200, 200] and codes[3:] == [429, 429]
+
+
+def test_security_headers_and_minimal_health(ctx):
+    client, _, _ = ctx
+    r = client.get("/healthz")
+    assert r.json() == {"status": "ok"}  # no configuration details
+    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_production_is_the_default_env():
+    from app.config import Settings
+
+    assert Settings.model_fields["env"].default == "production"

@@ -11,7 +11,10 @@ rules_version = '2';
 //    enforced server-side, not just by the client),
 //  * key material cannot be rolled back to an older key generation,
 //  * devices that were revoked can no longer write records, and a revoked
-//    device cannot un-revoke itself.
+//    device cannot un-revoke itself,
+//  * clients can never hard-delete anything: deletions are tombstones, and
+//    account deletion runs server-side with admin rights. A stolen or
+//    revoked-but-still-signed-in device therefore cannot wipe the cloud copy.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -34,13 +37,14 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      // The root user doc carries no data; it may only be deleted (account deletion).
-      allow read, delete: if isOwner(uid);
-      allow create, update: if false;
+      // The root user doc carries no data.
+      allow read: if isOwner(uid);
+      allow create, update, delete: if false;
 
       // ------------------------------------------------------- key material
       match /meta/{docId} {
-        allow read, delete: if isOwner(uid) && docId == 'keys';
+        allow read: if isOwner(uid) && docId == 'keys';
+        allow delete: if false;
         allow create: if isOwner(uid) && docId == 'keys' && validKeys(request.resource.data);
         allow update: if isOwner(uid) && docId == 'keys'
           && validKeys(request.resource.data)
@@ -68,8 +72,8 @@ service cloud.firestore {
       // ------------------------------------------------------------ records
       match /records/{recordId} {
         allow read: if isOwner(uid);
-        // Hard delete only for account deletion; normal deletes are tombstones.
-        allow delete: if isOwner(uid);
+        // Deletes are tombstones (update with deleted=true, payload=null).
+        allow delete: if false;
         allow create: if isOwner(uid)
           && validRecord(recordId, request.resource.data)
           && request.resource.data.rev == 1
@@ -101,9 +105,12 @@ service cloud.firestore {
 
       // ------------------------------------------------------------ devices
       match /devices/{deviceId} {
-        allow read, delete: if isOwner(uid);
+        allow read: if isOwner(uid);
+        // Deleting would erase a revocation; never allowed from clients.
+        allow delete: if false;
         allow create: if isOwner(uid) && isUuid(deviceId)
-          && request.resource.data.keys().hasOnly(['name', 'platform', 'osVersion', 'model', 'createdAt', 'lastActiveAt', 'signPublicKey', 'kxPublicKey', 'registrationSignature', 'revoked'])
+          && request.resource.data.keys().hasOnly(['name', 'platform', 'osVersion', 'model', 'createdAt', 'lastActiveAt', 'signPublicKey', 'kxPublicKey', 'registrationSignature', 'revoked', 'hwTag'])
+          && (!('hwTag' in request.resource.data) || (request.resource.data.hwTag is string && request.resource.data.hwTag.size() == 44))
           && request.resource.data.name is string && request.resource.data.name.size() <= 80
           && request.resource.data.platform is string && request.resource.data.platform.size() <= 20
           && request.resource.data.osVersion is string && request.resource.data.osVersion.size() <= 120
@@ -116,7 +123,10 @@ service cloud.firestore {
           && request.resource.data.revoked == false;
         allow update: if isOwner(uid)
           // Identity keys and registration are immutable.
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'osVersion', 'lastActiveAt', 'revoked', 'revokedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'osVersion', 'lastActiveAt', 'revoked', 'revokedAt', 'hwTag'])
+          // The hardware tag can be added once (backfill) but never changed.
+          && (!('hwTag' in request.resource.data.diff(resource.data).affectedKeys())
+              || (!('hwTag' in resource.data) && request.resource.data.hwTag is string && request.resource.data.hwTag.size() == 44))
           && request.resource.data.name is string && request.resource.data.name.size() <= 80
           // Revocation is one-way.
           && !(resource.data.revoked == true && request.resource.data.revoked != true)
@@ -126,7 +136,8 @@ service cloud.firestore {
 
       // ------------------------------------------------------ backup index
       match /backups/{backupId} {
-        allow read, delete: if isOwner(uid);
+        allow read: if isOwner(uid);
+        allow delete: if false;
         allow create: if isOwner(uid) && isUuid(backupId)
           && request.resource.data.keys().hasOnly(['createdAt', 'encryptedSize', 'cipherSha256', 'formatVersion', 'deviceId'])
           && request.resource.data.createdAt is timestamp

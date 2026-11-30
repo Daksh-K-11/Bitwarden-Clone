@@ -84,7 +84,7 @@ def _r2(settings_id: int) -> R2Store:  # cache per settings instance
 
 def get_store(settings: Settings = Depends(get_settings)) -> ObjectStore:
     if not settings.r2_configured:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Object storage is not configured")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "File storage is unavailable")
     return _r2(id(settings))
 
 
@@ -167,7 +167,22 @@ def get_deletion(settings: Settings = Depends(get_settings)) -> DeletionService:
 
 
 def _client_ip(request: Request) -> str:
+    if get_settings().trust_forwarded_for:
+        fwd = request.headers.get("x-forwarded-for", "")
+        if fwd:
+            return fwd.split(",")[0].strip()[:64]
     return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    # Responses can carry sign-in tokens and grants: never cache, never sniff.
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.get("/")
@@ -176,8 +191,8 @@ def health():
 
 
 @app.get("/healthz")
-def healthz(settings: Settings = Depends(get_settings)):
-    return {"status": "ok", "storage": settings.r2_configured}
+def healthz():
+    return {"status": "ok"}
 
 
 @app.post("/v1/storage/upload-url")

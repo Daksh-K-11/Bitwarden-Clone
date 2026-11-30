@@ -153,6 +153,7 @@ class FirestoreRemoteVaultStore implements RemoteVaultStore {
       registrationSignature: m['registrationSignature'] as String? ?? '',
       revoked: m['revoked'] == true,
       revokedAt: m['revokedAt'] is Timestamp ? (m['revokedAt'] as Timestamp).toDate() : null,
+      hwTag: m['hwTag'] as String?,
     );
   }
 
@@ -165,6 +166,8 @@ class FirestoreRemoteVaultStore implements RemoteVaultStore {
         'name': device.name,
         'osVersion': device.osVersion,
         'lastActiveAt': FieldValue.serverTimestamp(),
+        // Backfill once for registrations made before tags existed.
+        if (device.hwTag != null && existing.data()?['hwTag'] == null) 'hwTag': device.hwTag,
       });
       return;
     }
@@ -179,6 +182,7 @@ class FirestoreRemoteVaultStore implements RemoteVaultStore {
       'kxPublicKey': device.kxPublicKey,
       'registrationSignature': device.registrationSignature,
       'revoked': false,
+      if (device.hwTag != null) 'hwTag': device.hwTag,
     });
   }
 

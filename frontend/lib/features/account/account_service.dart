@@ -75,6 +75,39 @@ class AccountService {
     if (user == null || remote == null) return;
     final record = await ref.read(deviceIdentityProvider).describe(user.uid);
     await remote.upsertDevice(user.uid, record);
+    await _retireStaleRegistrations(user.uid, record);
+  }
+
+  /// A reinstall, sign-out or account restore gives this phone a new device id.
+  /// Its earlier registrations (same hardware tag) can never be used again, so
+  /// revoke them instead of leaving duplicates in the device list.
+  Future<void> _retireStaleRegistrations(String uid, DeviceRecord me) async {
+    final tag = me.hwTag;
+    final remote = ref.read(remoteVaultStoreProvider);
+    if (tag == null || remote == null) return;
+    try {
+      for (final d in await remote.listDevices(uid)) {
+        if (d.deviceId != me.deviceId && !d.revoked && d.hwTag == tag) {
+          await remote.revokeDevice(uid, d.deviceId);
+        }
+      }
+    } catch (e) {
+      Log.w('devices', 'Could not retire stale registrations (${e.runtimeType})');
+    }
+  }
+
+  /// Marks this device signed out in the cloud (best effort, before its keys
+  /// are wiped) so it does not linger as an active device.
+  Future<void> _retireThisDevice() async {
+    final user = ref.read(authRepositoryProvider).currentUser;
+    final remote = ref.read(remoteVaultStoreProvider);
+    if (user == null || remote == null) return;
+    try {
+      final id = await ref.read(deviceIdentityProvider).existingDeviceId();
+      if (id != null) await remote.revokeDevice(user.uid, id).timeout(const Duration(seconds: 6));
+    } catch (e) {
+      Log.w('devices', 'Could not mark this device signed out (${e.runtimeType})');
+    }
   }
 
   /// Uploads an existing offline vault to a (new, empty) cloud account.
@@ -172,6 +205,7 @@ class AccountService {
 
   /// Signs out of the cloud and removes all local vault data.
   Future<void> logout() async {
+    await _retireThisDevice();
     await ref.read(authRepositoryProvider).signOut();
     await _session.wipeLocal();
   }

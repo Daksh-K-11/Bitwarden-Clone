@@ -1,3 +1,5 @@
+import 'package:crypto/crypto.dart' as hashing;
+import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -42,9 +44,24 @@ class DeviceIdentityService {
   final CryptoService crypto;
   final SecureStore store;
   DeviceIdentity? _cached;
+  Future<DeviceIdentity>? _loading;
 
-  Future<DeviceIdentity> ensure() async {
-    if (_cached != null) return _cached!;
+  /// Loads or creates this device's identity. Concurrent first calls share one
+  /// load, so two callers can never mint two different device ids.
+  Future<DeviceIdentity> ensure() {
+    final cached = _cached;
+    if (cached != null) return Future.value(cached);
+    return _loading ??= _load().whenComplete(() => _loading = null);
+  }
+
+  /// The stored device id, without creating one.
+  Future<String?> existingDeviceId() async {
+    if (_cached != null) return _cached!.deviceId;
+    final raw = await store.read(SecureKeys.deviceIdentity);
+    return raw == null ? null : (jsonDecode(raw) as Map<String, dynamic>)['deviceId'] as String?;
+  }
+
+  Future<DeviceIdentity> _load() async {
     final raw = await store.read(SecureKeys.deviceIdentity);
     if (raw != null) {
       final j = jsonDecode(raw) as Map<String, dynamic>;
@@ -105,6 +122,7 @@ class DeviceIdentityService {
       }
     } catch (_) {}
     final signature = crypto.signDetached(id.registrationStatement(uid), id.signing.secretKey);
+    final tag = await _hardwareTag(uid);
     return DeviceRecord(
       deviceId: id.deviceId,
       name: name,
@@ -116,7 +134,25 @@ class DeviceIdentityService {
       signPublicKey: id.signPublicKeyB64,
       kxPublicKey: id.kxPublicKeyB64,
       registrationSignature: base64.encode(signature),
+      hwTag: tag,
     );
+  }
+
+  /// SHA-256(account id | OS install id), base64. The raw OS id never leaves
+  /// the device; the hash only matches within one account.
+  Future<String?> _hardwareTag(String uid) async {
+    try {
+      String? source;
+      if (Platform.isAndroid) {
+        source = await const MethodChannel('app.citadel.vault/security').invokeMethod<String>('installTagSource');
+      } else if (Platform.isIOS) {
+        source = (await DeviceInfoPlugin().iosInfo).identifierForVendor;
+      }
+      if (source == null || source.isEmpty) return null;
+      return base64.encode(hashing.sha256.convert(utf8.encode('citadel-device-tag:v1|$uid|$source')).bytes);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Verifies a device's self-signature (shown as "verified" in the UI).
@@ -137,6 +173,7 @@ class DeviceIdentityService {
     _cached?.signing.dispose();
     _cached?.keyAgreement.dispose();
     _cached = null;
+    _loading = null;
     await store.delete(SecureKeys.deviceIdentity);
   }
 }

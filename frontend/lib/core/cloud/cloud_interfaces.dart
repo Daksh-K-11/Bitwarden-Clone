@@ -160,6 +160,7 @@ class DeviceRecord {
     required this.registrationSignature,
     this.revoked = false,
     this.revokedAt,
+    this.hwTag,
   });
 
   final String deviceId;
@@ -180,6 +181,11 @@ class DeviceRecord {
   final String registrationSignature;
   final bool revoked;
   final DateTime? revokedAt;
+
+  /// Hash of (account id, OS install id). Equal tags mean the same physical
+  /// device/profile, so a reinstall can retire its own stale registration.
+  /// Unlinkable across accounts and apps.
+  final String? hwTag;
 }
 
 class BackupIndexEntry {

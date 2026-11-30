@@ -170,7 +170,21 @@ describe('devices', () => {
     await assertFails(setDoc(doc(db(ALICE), `users/${ALICE}/devices/${other}`), device({ signPublicKey: 'short' })));
     await assertSucceeds(setDoc(doc(db(ALICE), `users/${ALICE}/devices/${other}`), device()));
   });
-  test('owner can delete their data (account deletion)', async () => {
-    await assertSucceeds(deleteDoc(doc(db(ALICE), `users/${ALICE}/devices/${DEV}`)));
+  test('hardware tag: optional, set once, immutable', async () => {
+    const owner = db(ALICE);
+    const tag = 'A'.repeat(43) + '=';
+    const fresh = '33333333-4444-4555-8666-777777777777';
+    await assertFails(setDoc(doc(owner, `users/${ALICE}/devices/${fresh}`), device({ hwTag: 'short' })));
+    await assertSucceeds(setDoc(doc(owner, `users/${ALICE}/devices/${fresh}`), device({ hwTag: tag })));
+    await assertFails(updateDoc(doc(owner, `users/${ALICE}/devices/${fresh}`), { hwTag: 'B'.repeat(43) + '=' }));
+    // Backfill on a device that has none.
+    await assertSucceeds(updateDoc(doc(owner, `users/${ALICE}/devices/${DEV}`), { hwTag: tag }));
+  });
+  test('clients can never hard-delete (anti-wipe; account deletion is server-side)', async () => {
+    const owner = db(ALICE);
+    await assertFails(deleteDoc(doc(owner, `users/${ALICE}/devices/${DEV}`)));
+    await assertFails(deleteDoc(doc(owner, `users/${ALICE}/records/${REC}`)));
+    await assertFails(deleteDoc(doc(owner, `users/${ALICE}/meta/keys`)));
+    await assertFails(deleteDoc(doc(owner, `users/${ALICE}`)));
   });
 });

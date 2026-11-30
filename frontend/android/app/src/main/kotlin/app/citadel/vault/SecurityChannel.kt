@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -81,6 +82,11 @@ class SecurityChannel(
                 }
                 "clearClipboardIfMatches" ->
                     result.success(clearClipboardIfMatches(call.argument<String>("sha256") ?: "", force = false))
+                // Per app-signing-key + user-profile id that survives reinstalls.
+                // Only ever used hashed with the account id (device dedupe).
+                "installTagSource" -> result.success(
+                    Settings.Secure.getString(activity.contentResolver, Settings.Secure.ANDROID_ID)
+                )
                 "biometricStatus" -> result.success(biometricStatus())
                 "biometricEncrypt" -> biometricEncrypt(call, result)
                 "biometricDecrypt" -> biometricDecrypt(call, result)

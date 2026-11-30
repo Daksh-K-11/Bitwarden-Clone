@@ -71,110 +71,118 @@ class DevicesScreen extends ConsumerWidget {
             );
           }
           final others = list.where((x) => x.deviceId != myId && !x.revoked).toList();
+          final active = list.where((x) => !x.revoked).toList()
+            ..sort((a, b) => (b.deviceId == myId ? 1 : 0) - (a.deviceId == myId ? 1 : 0));
+          final signedOut = list.where((x) => x.revoked).toList();
+          Widget card(DeviceRecord dev) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Panel(
+              padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+              child: Row(
+                children: [
+                  IconBadge(
+                    dev.platform == 'ios' ? Icons.phone_iphone_rounded : Icons.phone_android_rounded,
+                    color: dev.revoked
+                        ? context.c.danger
+                        : (dev.deviceId == myId ? context.c.secure : context.c.accent),
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(dev.name, style: context.t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${dev.osVersion} · ${DateFormat.MMMd().add_jm().format(dev.lastActiveAt.toLocal())}',
+                          style: context.t.bodySmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (dev.deviceId == myId || dev.revoked || !identity.verify(user.uid, dev)) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              if (dev.deviceId == myId)
+                                StatusPill(
+                                  icon: Icons.check_circle_rounded,
+                                  label: 'This device',
+                                  color: context.c.secure,
+                                ),
+                              if (dev.revoked)
+                                StatusPill(icon: Icons.block_rounded, label: 'Revoked', color: context.c.danger),
+                              if (!identity.verify(user.uid, dev))
+                                StatusPill(
+                                  icon: Icons.warning_amber_rounded,
+                                  label: 'Unverified',
+                                  color: context.c.warn,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (v) async {
+                      if (v == 'rename') {
+                        final name = await promptText(context, title: 'Rename device', initial: dev.name);
+                        if (name != null && name.trim().isNotEmpty && context.mounted) {
+                          try {
+                            await runBusy(
+                              context,
+                              'Renaming…',
+                              () =>
+                                  ref.read(remoteVaultStoreProvider)!.renameDevice(user.uid, dev.deviceId, name.trim()),
+                            );
+                            ref.invalidate(_devicesProvider);
+                          } catch (e) {
+                            if (context.mounted) showError(context, e);
+                          }
+                        }
+                      } else if (v == 'revoke') {
+                        await revoke([dev]);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                      if (dev.deviceId != myId && !dev.revoked)
+                        const PopupMenuItem(value: 'revoke', child: Text('Revoke access')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(_devicesProvider),
             child: ListView(
               padding: const EdgeInsets.all(AppTheme.space4),
               children: [
-                for (final dev in list)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Panel(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-                      child: Row(
-                        children: [
-                          IconBadge(
-                            dev.platform == 'ios' ? Icons.phone_iphone_rounded : Icons.phone_android_rounded,
-                            color: dev.revoked
-                                ? context.c.danger
-                                : (dev.deviceId == myId ? context.c.secure : context.c.accent),
-                            size: 40,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  dev.name,
-                                  style: context.t.titleSmall,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${dev.osVersion} · ${DateFormat.MMMd().add_jm().format(dev.lastActiveAt.toLocal())}',
-                                  style: context.t.bodySmall,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (dev.deviceId == myId || dev.revoked || !identity.verify(user.uid, dev)) ...[
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 6,
-                                    children: [
-                                      if (dev.deviceId == myId)
-                                        StatusPill(
-                                          icon: Icons.check_circle_rounded,
-                                          label: 'This device',
-                                          color: context.c.secure,
-                                        ),
-                                      if (dev.revoked)
-                                        StatusPill(
-                                          icon: Icons.block_rounded,
-                                          label: 'Revoked',
-                                          color: context.c.danger,
-                                        ),
-                                      if (!identity.verify(user.uid, dev))
-                                        StatusPill(
-                                          icon: Icons.warning_amber_rounded,
-                                          label: 'Unverified',
-                                          color: context.c.warn,
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          PopupMenuButton<String>(
-                            onSelected: (v) async {
-                              if (v == 'rename') {
-                                final name = await promptText(context, title: 'Rename device', initial: dev.name);
-                                if (name != null && name.trim().isNotEmpty && context.mounted) {
-                                  try {
-                                    await runBusy(
-                                      context,
-                                      'Renaming…',
-                                      () => ref
-                                          .read(remoteVaultStoreProvider)!
-                                          .renameDevice(user.uid, dev.deviceId, name.trim()),
-                                    );
-                                    ref.invalidate(_devicesProvider);
-                                  } catch (e) {
-                                    if (context.mounted) showError(context, e);
-                                  }
-                                }
-                              } else if (v == 'revoke') {
-                                await revoke([dev]);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              const PopupMenuItem(value: 'rename', child: Text('Rename')),
-                              if (dev.deviceId != myId && !dev.revoked)
-                                const PopupMenuItem(value: 'revoke', child: Text('Revoke access')),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                for (final dev in active) card(dev),
                 if (others.isNotEmpty)
                   OutlinedButton.icon(
                     onPressed: () => revoke(others),
                     icon: const Icon(Icons.phonelink_erase_rounded),
                     label: const Text('Revoke all other devices'),
                   ),
+                if (signedOut.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                      title: Text('Signed out · ${signedOut.length}', style: context.t.titleSmall),
+                      subtitle: Text(
+                        'Signed out, revoked, or replaced by a reinstall. These can no longer access your vault.',
+                        style: context.t.bodySmall?.copyWith(color: context.c.textMuted),
+                      ),
+                      children: [for (final dev in signedOut) Opacity(opacity: 0.72, child: card(dev))],
+                    ),
+                  ),
+                ],
               ],
             ),
           );

@@ -148,12 +148,16 @@ state, attachment names/types/sizes are all inside the ciphertext.
   Only Class 3 ("strong") biometrics can do this — many Samsung face-unlock
   implementations are Class 2 and will not be offered.
 * **App PIN** — VEK wrapped by Argon2id(PIN, device salt). The blob never leaves
-  the device and is deleted after 5 wrong PINs. A 4–6 digit PIN is low-entropy:
-  its protection relies on the blob staying inside Keystore-backed storage.
+  the device and is deleted after 5 wrong PINs. New PINs need **6–12 digits**:
+  the 5-attempt limit is enforced by the app, so an attacker who extracts the
+  blob from a rooted device could guess offline; 10^6 Argon2id guesses take
+  days rather than the ~hour 4 digits would. PINs set earlier keep working.
 * `local_auth` is used as an extra *UX gate* (re-prompt items, card details,
   revoking devices) on top of an already-unlocked vault.
 
-Auto-lock: inactivity timeout, lock on background (optional), manual lock.
+Auto-lock: inactivity timeout, lock on background (on by default), manual lock.
+While the app is not in focus an unlocked vault is covered by a blurred privacy
+screen, and the system never captures a recents snapshot (Android 13+).
 On lock: all keys disposed (zeroed), decrypted vault/search index dropped,
 clipboard cleared if it still holds our value, preview files wiped, breach-check
 cache cleared. `FLAG_SECURE` blocks screenshots and the recent-apps thumbnail
@@ -199,6 +203,9 @@ However:
 * a device that already downloaded and decrypted the vault **keeps whatever it
   has** if it never reconnects (or is malicious) — remote revocation cannot
   delete data from a device you no longer control;
+* clients can never hard-delete cloud data (deletes are tombstones; account
+  deletion runs server-side), so a stolen or revoked-but-signed-in device cannot
+  wipe the cloud copy;
 * rules cannot yet stop a revoked device from *reading* ciphertext with its still
   valid Firebase session — it is useless without the VEK, but if that device
   also had the VEK, change your master password **and rotate the vault key**.
@@ -282,3 +289,42 @@ The broker logs uid, operation and object size only. No favicons are fetched
   control) is not implemented yet; iOS builds fall back to master password/PIN.
 * Optional Google/Apple sign-in, multi-device enrollment by QR approval
   (X25519 sealed-box VEK hand-off), markdown notes.
+
+## 15. Security review — 2026-12-01
+
+Reviewed: Android build and manifest, on-device storage, crypto, unlock
+methods, clipboard, cloud rules, backend broker, email codes, error handling,
+user-visible text, dependencies, git history.
+
+Fixed in this review:
+
+* **Clients can no longer hard-delete** anything in the cloud database (anti-
+  wipe); rules tests cover it. Unused client delete APIs removed.
+* **User-facing errors are sanitised** (`core/util/user_errors.dart`): raw
+  exception text, library names, error codes, URLs and hostnames never reach
+  the screen.
+* **No internal or vendor names in the UI**: crypto and infrastructure are
+  described in plain language.
+* **Release builds refuse non-HTTPS** server addresses.
+* **Release signing** must come from a private upload key (no debug-key
+  fallback); **R8** shrinking/obfuscation and resource shrinking enabled; Dart
+  built with `--obfuscate --split-debug-info`.
+* **PIN minimum raised to 6 digits.**
+* **Clipboard auto-clear** now runs natively and works while the app is in the
+  background (previously it could silently give up).
+* Backend **fails closed** (`ENV` defaults to production), adds `no-store` /
+  `nosniff` headers, supports a trusted `X-Forwarded-For` for rate limits behind
+  a proxy, and no longer reveals configuration in health checks or errors.
+
+Verified unchanged and sound: libsodium primitives with random 192-bit nonces
+and AAD binding; KDF bounds (no downgrade); Keystore-bound biometric key;
+random 256-bit database key in Keystore-backed storage; plaintext never written
+to disk except wiped previews; no app backup / device transfer; cleartext
+blocked in release; logs compiled out of release; OTP hashed with a server
+pepper, single use, attempt- and rate-limited, no account enumeration; ID
+tokens checked for revocation; presigned URLs single-object, 5 minutes,
+size-bound; no secrets in git history; `pip-audit`: no known vulnerabilities.
+
+Open items needing an account owner are tracked in `docs/RELEASE_CHECKLIST.md`
+(upload key, HTTPS hosting, App Check enforcement, API-key restriction,
+privacy policy, web account-deletion page, Data safety form).

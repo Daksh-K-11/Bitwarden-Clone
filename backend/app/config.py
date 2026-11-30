@@ -37,8 +37,14 @@ class Settings(BaseSettings):
     # Simple per-user request budget (requests per minute).
     rate_limit_per_minute: int = 120
 
-    # "dev" enables the console mailer fallback (codes printed, never emailed).
-    env: str = "dev"
+    # Fail closed: production unless explicitly set to "dev". Dev enables the
+    # console mailer fallback (codes printed, never emailed) and an ephemeral
+    # OTP pepper.
+    env: str = "production"
+
+    # Behind a reverse proxy / load balancer, trust the first X-Forwarded-For
+    # hop for per-IP rate limits. Leave False when exposed directly.
+    trust_forwarded_for: bool = False
 
     # Email sign-in codes. Gmail: smtp.gmail.com:465 + a Google App Password.
     smtp_host: str = "smtp.gmail.com"

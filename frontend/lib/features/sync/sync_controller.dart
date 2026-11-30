@@ -53,6 +53,7 @@ class SyncController extends Notifier<SyncStatus> {
   StreamSubscription<void>? _changesSub;
   StreamSubscription<List<ConnectivityResult>>? _connSub;
   bool _running = false;
+  bool _registrationRefreshed = false;
   bool _again = false;
   bool _online = true;
 
@@ -109,6 +110,15 @@ class SyncController extends Notifier<SyncStatus> {
     state = state.copyWith(phase: SyncPhase.syncing, pending: await db.dirtyCount());
     try {
       final identity = await ref.read(deviceIdentityProvider).ensure();
+      if (!_registrationRefreshed) {
+        // Backfills the hardware tag and retires this phone's stale entries.
+        try {
+          await ref.read(accountServiceProvider).registerDevice();
+          _registrationRefreshed = true;
+        } catch (e) {
+          Log.w('sync', 'Device registration refresh failed (${e.runtimeType})');
+        }
+      }
       final engine = SyncEngine(
         db: db,
         remote: remote,

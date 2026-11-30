@@ -126,7 +126,7 @@ def current_user(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Email address not verified")
     if settings.require_app_check:
         if not x_firebase_appcheck:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing App Check token")
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "App verification failed")
         verifier.verify_app_check(x_firebase_appcheck)
     rate_limiter.check(user.uid, settings.rate_limit_per_minute)
     return user
