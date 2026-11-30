@@ -155,6 +155,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                     display: spec.kind == FieldKind.cardNumber ? formatCardNumber : null,
                     gate: () => _gate(item, spec),
                     authorized: !_needsAuth(item, spec),
+                    heroTag: !spec.isSensitive && spec.key == itemSubtitleKey(item) ? 'sub-${item.id}' : null,
                   ),
               ],
             ),
@@ -166,7 +167,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 Padding(
                   padding: const EdgeInsets.all(Space.lg),
                   child: TotpConfig.isValid(item.totp!)
-                      ? TotpCodeView(config: TotpConfig.parse(item.totp!))
+                      ? TotpCodeView(config: TotpConfig.parse(item.totp!), heroTag: 'totp-${item.id}')
                       : Text('Invalid authenticator key', style: TextStyle(color: c.danger)),
                 ),
               ],
@@ -535,7 +536,14 @@ class _Header extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final title = Text(item.name.isEmpty ? 'Untitled' : item.name, style: context.t.headlineMedium);
+    final isCard = item.type == ItemType.card && (item.fields['number'] ?? '').isNotEmpty;
+    final title = HeroText(
+      item.name.isEmpty ? 'Untitled' : item.name,
+      tag: 'name-${item.id}',
+      style: context.t.headlineMedium,
+      maxLines: 2,
+      textAlign: isCard ? TextAlign.start : TextAlign.center,
+    );
     if (item.type == ItemType.card && (item.fields['number'] ?? '').isNotEmpty) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
@@ -563,7 +571,7 @@ class _Header extends ConsumerWidget {
               child: Text('Tap the card to flip it', style: context.t.labelSmall?.copyWith(color: c.textFaint)),
             ),
             const SizedBox(height: 16),
-            title.enter(1),
+            title,
             const SizedBox(height: 4),
             Text(subtitle, style: context.t.bodySmall?.copyWith(color: c.textMuted)).enter(2),
           ],
@@ -579,7 +587,7 @@ class _Header extends ConsumerWidget {
             child: ItemAvatar(name: item.name, icon: item.type.template.icon, size: 64),
           ),
           const SizedBox(height: 16),
-          DefaultTextStyle.merge(textAlign: TextAlign.center, child: title).enter(1),
+          title,
           const SizedBox(height: 6),
           Text(
             subtitle,
@@ -605,6 +613,7 @@ class FieldRow extends ConsumerStatefulWidget {
     this.copyable = true,
     this.isUrl = false,
     this.display,
+    this.heroTag,
   });
 
   final String label;
@@ -616,6 +625,9 @@ class FieldRow extends ConsumerStatefulWidget {
   final bool authorized;
   final String Function(String)? display;
   final Future<bool> Function() gate;
+
+  /// Shared-element tag when this value is the one shown in the vault row.
+  final Object? heroTag;
 
   @override
   ConsumerState<FieldRow> createState() => _FieldRowState();
@@ -662,12 +674,23 @@ class _FieldRowState extends ConsumerState<FieldRow> {
                     ),
                     child: SecretText(shown),
                   )
+                else if (widget.heroTag != null)
+                  HeroText(
+                    shown,
+                    tag: widget.heroTag!,
+                    maxLines: null,
+                    style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w500, color: c.text),
+                    child: SelectableText(
+                      shown,
+                      style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w500, color: c.text),
+                    ),
+                  )
                 else
                   SelectableText(
                     shown,
                     style: context.t.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: widget.isUrl ? c.accent2 : c.text,
+                      fontWeight: FontWeight.w500,
+                      color: widget.isUrl ? c.accent : c.text,
                     ),
                   ),
               ],

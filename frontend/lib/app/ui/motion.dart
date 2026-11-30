@@ -99,3 +99,79 @@ class CitadelPageTransitions extends PageTransitionsBuilder {
     );
   }
 }
+
+/// Hero for text whose style differs between routes (e.g. a list title that
+/// becomes a page title). In flight the size, weight and colour interpolate
+/// instead of snapping, so the words appear to travel and grow in place.
+class HeroText extends StatelessWidget {
+  const HeroText(this.text, {super.key, required this.tag, this.style, this.maxLines = 1, this.textAlign, this.child});
+
+  final Object tag;
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextAlign? textAlign;
+
+  /// Widget shown when not in flight (e.g. a SelectableText); defaults to Text.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = DefaultTextStyle.of(context).style.merge(style);
+    return Hero(
+      tag: tag,
+      flightShuttleBuilder: _shuttle,
+      child: _HeroTextBody(text: text, style: resolved, maxLines: maxLines, textAlign: textAlign, child: child),
+    );
+  }
+
+  static Widget _shuttle(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext fromContext,
+    BuildContext toContext,
+  ) {
+    final from = (fromContext.widget as Hero).child as _HeroTextBody;
+    final to = (toContext.widget as Hero).child as _HeroTextBody;
+    // The animation runs 0 -> 1 on push and 1 -> 0 on pop; anchor the lerp to
+    // the list-side style at 0 and the detail-side style at 1 either way.
+    final (lo, hi) = direction == HeroFlightDirection.push ? (from, to) : (to, from);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (_, _) => Material(
+        type: MaterialType.transparency,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            hi.text,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
+            style: TextStyle.lerp(lo.style, hi.style, animation.value),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroTextBody extends StatelessWidget {
+  const _HeroTextBody({required this.text, required this.style, this.maxLines, this.textAlign, this.child});
+  final String text;
+  final TextStyle style;
+  final int? maxLines;
+  final TextAlign? textAlign;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) =>
+      child ??
+      Text(
+        text,
+        style: style,
+        maxLines: maxLines,
+        textAlign: textAlign,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      );
+}

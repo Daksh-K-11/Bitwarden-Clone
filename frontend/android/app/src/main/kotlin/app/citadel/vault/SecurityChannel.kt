@@ -5,11 +5,14 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import android.util.Log
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -47,6 +50,12 @@ class SecurityChannel(
 
     private val channel = MethodChannel(messenger, CHANNEL)
 
+    // Clipboard auto-clear runs natively so it fires even while the app is in
+    // the background (the usual case: copy, switch app, paste).
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var clearTask: Runnable? = null
+    private var ourClipSha256: String? = null
+
     init {
         channel.setMethodCallHandler(this)
     }
@@ -66,11 +75,12 @@ class SecurityChannel(
                     copyToClipboard(
                         call.argument<String>("text") ?: "",
                         call.argument<Boolean>("sensitive") ?: true,
+                        call.argument<Int>("clearAfterMs") ?: 0,
                     )
                     result.success(null)
                 }
                 "clearClipboardIfMatches" ->
-                    result.success(clearClipboardIfMatches(call.argument<String>("sha256") ?: ""))
+                    result.success(clearClipboardIfMatches(call.argument<String>("sha256") ?: "", force = false))
                 "biometricStatus" -> result.success(biometricStatus())
                 "biometricEncrypt" -> biometricEncrypt(call, result)
                 "biometricDecrypt" -> biometricDecrypt(call, result)
@@ -107,7 +117,7 @@ class SecurityChannel(
     private fun clipboard(): ClipboardManager =
         activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
-    private fun copyToClipboard(text: String, sensitive: Boolean) {
+    private fun copyToClipboard(text: String, sensitive: Boolean, clearAfterMs: Int) {
         val clip = ClipData.newPlainText("Citadel", text)
         if (sensitive) {
             // Hides the value from the Android 13+ clipboard preview overlay
@@ -121,30 +131,63 @@ class SecurityChannel(
             }
         }
         clipboard().setPrimaryClip(clip)
+        ourClipSha256 = sha256Hex(text)
+        clearTask?.let { mainHandler.removeCallbacks(it) }
+        clearTask = null
+        if (clearAfterMs > 0) {
+            val task = Runnable {
+                clearTask = null
+                val hash = ourClipSha256 ?: return@Runnable
+                val r = clearClipboardIfMatches(hash, force = true)
+                Log.i(LOG_TAG, "clipboard auto-clear: $r")
+            }
+            clearTask = task
+            mainHandler.postDelayed(task, clearAfterMs.toLong())
+        }
     }
 
-    /**
-     * Clears the clipboard only if it still holds the value we copied
-     * (compared by SHA-256 so the plaintext never crosses the channel twice).
-     * Returns: "cleared", "changed", "empty" or "unreadable" (Android 10+
-     * blocks clipboard reads while the app does not have focus).
-     */
-    private fun clearClipboardIfMatches(expectedSha256: String): String {
+    private fun sha256Hex(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun wipeClipboard() {
         val cm = clipboard()
-        if (!cm.hasPrimaryClip()) return "empty"
-        val clip = cm.primaryClip ?: return "unreadable"
-        if (clip.itemCount == 0) return "empty"
-        val text = clip.getItemAt(0).coerceToText(activity)?.toString() ?: return "unreadable"
-        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        if (!MessageDigest.isEqual(hex.toByteArray(), expectedSha256.lowercase().toByteArray())) {
-            return "changed"
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             cm.clearPrimaryClip()
         } else {
             cm.setPrimaryClip(ClipData.newPlainText("", ""))
         }
+        ourClipSha256 = null
+    }
+
+    /**
+     * Clears the clipboard if it still holds the value we copied (compared by
+     * SHA-256 so the plaintext never crosses the channel twice).
+     *
+     * Android 10+ hides the clipboard from apps without window focus - even
+     * `hasPrimaryClip()` reports false - so "empty" cannot be trusted then.
+     * Without focus we either report "unreadable" or, when [force] is set
+     * (the scheduled auto-clear), wipe it blind: for a password manager a
+     * lingering secret is worse than clearing something copied moments later.
+     *
+     * Returns: "cleared", "cleared_blind", "changed", "empty" or "unreadable".
+     */
+    private fun clearClipboardIfMatches(expectedSha256: String, force: Boolean): String {
+        val cm = clipboard()
+        val canRead = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || activity.hasWindowFocus()
+        if (!canRead) {
+            if (!force) return "unreadable"
+            wipeClipboard()
+            return "cleared_blind"
+        }
+        if (!cm.hasPrimaryClip()) return "empty"
+        val clip = cm.primaryClip ?: return "unreadable"
+        if (clip.itemCount == 0) return "empty"
+        val text = clip.getItemAt(0).coerceToText(activity)?.toString() ?: return "unreadable"
+        if (!MessageDigest.isEqual(sha256Hex(text).toByteArray(), expectedSha256.lowercase().toByteArray())) {
+            return "changed"
+        }
+        wipeClipboard()
         return "cleared"
     }
 
@@ -325,6 +368,7 @@ class SecurityChannel(
     }
 
     companion object {
+        private const val LOG_TAG = "Citadel"
         const val CHANNEL = "app.citadel.vault/security"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val LEGACY_ALIAS = "citadel_biometric_vek_wrap_v1"

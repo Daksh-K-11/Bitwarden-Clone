@@ -11,9 +11,9 @@ import '../platform/platform_security.dart';
 ///   SHA-256 of the copied value in memory to recognise it later.
 /// * Before clearing we check that the clipboard still holds *our* value, so
 ///   something the user copied from another app is never wiped.
-/// * Android 10+ forbids clipboard reads while the app lacks focus. If the
-///   timer fires in the background we retry when the app returns; Android 13+
-///   additionally auto-clears the clipboard after ~1 hour by itself.
+/// * Android 10+ hides the clipboard from apps without focus, so the timed
+///   clear is scheduled natively: in the foreground it verifies the value is
+///   still ours; in the background it cannot look and clears unconditionally.
 /// * iOS: reading the pasteboard shows a system "pasted from" banner, so we
 ///   do not read it. We clear at the timeout only if the app never left the
 ///   foreground since copying (otherwise another app may own the clipboard).
@@ -31,12 +31,18 @@ class ClipboardService {
   bool get hasPendingValue => _hash != null;
 
   Future<void> copy(String value, {bool sensitive = true}) async {
-    await _platform.copyToClipboard(value, sensitive: sensitive);
+    final secs = timeoutSeconds();
+    await _platform.copyToClipboard(
+      value,
+      sensitive: sensitive,
+      clearAfter: Duration(seconds: secs),
+    );
     _hash = CryptoService.sha256Hex(utf8.encode(value));
     _leftForeground = false;
     _pendingClear = false;
     _timer?.cancel();
-    final secs = timeoutSeconds();
+    // Android: the native side owns the timed clear (works in background).
+    // This timer covers other platforms and keeps local state in step.
     if (secs > 0) _timer = Timer(Duration(seconds: secs), _onTimeout);
   }
 

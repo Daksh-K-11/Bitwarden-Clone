@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/common_widgets.dart';
 import '../../app/providers.dart';
 import '../../app/ui/backdrops.dart';
+import '../../app/ui/logo.dart';
 
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
@@ -36,8 +37,8 @@ class WelcomeScreen extends ConsumerWidget {
                           const SizedBox(height: Space.md),
                           Row(
                             children: [
-                              const VaultEmblem(size: 32),
-                              const SizedBox(width: Space.xs),
+                              CitadelMark(size: 30, color: c.accent),
+                              const SizedBox(width: Space.sm),
                               Text('Citadel', style: context.t.titleLarge),
                             ],
                           ),

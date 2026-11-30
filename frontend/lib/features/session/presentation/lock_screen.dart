@@ -25,6 +25,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   bool _obscure = true;
   bool _busy = false;
   bool _opening = false;
+  bool _leaving = false;
   bool _pinMode = false;
   String? _error;
   int _errorTick = 0;
@@ -57,8 +58,12 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   Future<void> _celebrate() async {
     if (!mounted) return;
     HapticFeedback.mediumImpact();
+    // The keyhole turns like a key, then the screen steps aside.
     setState(() => _opening = true);
-    await Future<void>.delayed(const Duration(milliseconds: 620));
+    await Future<void>.delayed(const Duration(milliseconds: 460));
+    if (!mounted) return;
+    setState(() => _leaving = true);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
   }
 
   Future<void> _run(Future<void> Function() fn) async {
@@ -94,6 +99,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
           if (_error != null) {
             _errorTick++;
             _opening = false;
+            _leaving = false;
             HapticFeedback.heavyImpact();
           }
         });
@@ -133,7 +139,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         child: SafeArea(
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 260),
-            opacity: _opening ? 0.0 : 1.0,
+            opacity: _leaving ? 0.0 : 1.0,
             curve: Curves.easeIn,
             child: LayoutBuilder(
               builder: (context, box) => SingleChildScrollView(
@@ -151,12 +157,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Center(
-                                child: VaultEmblem(
-                                  size: 64,
-                                  busy: _busy,
-                                  open: _opening,
-                                  icon: Icons.lock_outline_rounded,
-                                ),
+                                child: VaultEmblem(size: 64, busy: _busy && !_opening, open: _opening),
                               ),
                               const SizedBox(height: Space.lg),
                               Text('Unlock Citadel', textAlign: TextAlign.center, style: context.t.headlineSmall),

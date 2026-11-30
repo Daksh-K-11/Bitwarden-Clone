@@ -34,7 +34,7 @@ abstract final class Importers {
       if (i.canParse(content)) return i.parse(content);
     }
     throw const ImportException(
-      'Unrecognised file. Supported: Citadel JSON/.citadel, Bitwarden JSON (unencrypted) and Bitwarden CSV.',
+      'Unrecognised file. Supported: Citadel (.citadel or JSON) and unencrypted JSON or CSV exports from other password managers.',
     );
   }
 }
@@ -66,7 +66,7 @@ class CitadelJsonImporter implements VaultImporter {
 
 class BitwardenJsonImporter implements VaultImporter {
   @override
-  String get name => 'Bitwarden JSON';
+  String get name => 'Password manager JSON';
 
   @override
   bool canParse(String content) {
@@ -79,7 +79,7 @@ class BitwardenJsonImporter implements VaultImporter {
     final j = jsonDecode(content) as Map<String, dynamic>;
     if (j['encrypted'] == true) {
       throw const ImportException(
-        'Encrypted Bitwarden exports cannot be imported. Export as unencrypted JSON (then delete that file).',
+        'Encrypted exports from other apps cannot be imported. Export as unencrypted JSON (then delete that file).',
       );
     }
     final now = DateTime.now().toUtc();
@@ -267,7 +267,7 @@ class BitwardenCsvImporter implements VaultImporter {
   ];
 
   @override
-  String get name => 'Bitwarden CSV';
+  String get name => 'Password manager CSV';
 
   @override
   bool canParse(String content) {

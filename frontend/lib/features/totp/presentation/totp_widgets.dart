@@ -84,9 +84,12 @@ class AnimatedCode extends StatelessWidget {
 
 /// Large live code with countdown and copy.
 class TotpCodeView extends ConsumerWidget {
-  const TotpCodeView({super.key, required this.config, this.compact = false});
+  const TotpCodeView({super.key, required this.config, this.compact = false, this.heroTag});
   final TotpConfig config;
   final bool compact;
+
+  /// Shared-element tag so the code flies in from the vault row.
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => TotpTicker(
@@ -100,7 +103,10 @@ class TotpCodeView extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedCode(code: code, urgent: remaining <= 5, size: compact ? 24 : 30),
+              if (heroTag != null)
+                HeroTotpCode(tag: heroTag!, code: code, urgent: remaining <= 5, size: compact ? 24 : 30)
+              else
+                AnimatedCode(code: code, urgent: remaining <= 5, size: compact ? 24 : 30),
               const SizedBox(width: 14),
               SmoothCountdown(period: config.period, size: compact ? 30 : 36),
               const SizedBox(width: 6),
@@ -111,4 +117,44 @@ class TotpCodeView extends ConsumerWidget {
       );
     },
   );
+}
+
+/// A TOTP code that travels between routes, its size interpolating in flight.
+class HeroTotpCode extends StatelessWidget {
+  const HeroTotpCode({super.key, required this.tag, required this.code, required this.urgent, required this.size});
+  final Object tag;
+  final String code;
+  final bool urgent;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Hero(
+    tag: tag,
+    flightShuttleBuilder: (_, animation, direction, fromContext, toContext) {
+      // Render once at the larger size and scale it to the flying rect, so
+      // the digits can never be clipped mid-flight in either direction.
+      final from = (fromContext.widget as Hero).child as _CodeBody;
+      final to = (toContext.widget as Hero).child as _CodeBody;
+      final big = from.size >= to.size ? from : to;
+      return Material(
+        type: MaterialType.transparency,
+        child: FittedBox(
+          fit: BoxFit.contain,
+          alignment: Alignment.centerLeft,
+          child: AnimatedCode(code: to.code, urgent: to.urgent, size: big.size),
+        ),
+      );
+    },
+    child: _CodeBody(code: code, urgent: urgent, size: size),
+  );
+}
+
+class _CodeBody extends StatelessWidget {
+  const _CodeBody({required this.code, required this.urgent, required this.size});
+  final String code;
+  final bool urgent;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => AnimatedCode(code: code, urgent: urgent, size: size);
 }

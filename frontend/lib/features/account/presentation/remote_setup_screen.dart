@@ -65,7 +65,7 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
             future: _material,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const Center(child: VaultEmblem(size: 96, busy: true));
+                return const Center(child: VaultEmblem(size: 64, busy: true));
               }
               if (snap.hasError) {
                 return EmptyState(
@@ -98,7 +98,7 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
                 padding: const EdgeInsets.fromLTRB(22, Space.xl, 22, Space.xxl),
                 physics: const BouncingScrollPhysics(),
                 children: [
-                  Center(child: VaultEmblem(size: 96, busy: _busy)).enter(0),
+                  Center(child: VaultEmblem(size: 64, busy: _busy)).enter(0),
                   const SizedBox(height: Space.sm),
                   Text('Unlock your vault', textAlign: TextAlign.center, style: context.t.headlineSmall).enter(1),
                   const SizedBox(height: Space.sm),

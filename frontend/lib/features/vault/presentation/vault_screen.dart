@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/ui/backdrops.dart';
+import '../../../app/ui/logo.dart';
 import '../../../app/common_widgets.dart';
 import '../../attachments/attachment_service.dart';
 import '../../backup/backup_service.dart';
@@ -519,8 +519,8 @@ class VaultDrawer extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
           child: Row(
             children: [
-              const VaultEmblem(size: 32),
-              const SizedBox(width: 6),
+              CitadelMark(size: 28, color: context.c.accent),
+              const SizedBox(width: Space.sm + 2),
               Text('Citadel', style: context.t.titleLarge),
             ],
           ),

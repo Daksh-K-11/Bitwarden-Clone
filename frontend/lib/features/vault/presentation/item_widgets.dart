@@ -9,6 +9,14 @@ import '../../totp/presentation/totp_widgets.dart';
 import '../domain/item_type.dart';
 import '../domain/vault_models.dart';
 
+/// Field key whose value [itemSubtitle] shows, if it comes from a field.
+String? itemSubtitleKey(VaultItem item) {
+  for (final k in item.type.template.subtitleKeys) {
+    if ((item.fields[k] ?? '').isNotEmpty) return k;
+  }
+  return null;
+}
+
 /// Non-sensitive one-line description for lists (never a secret).
 String itemSubtitle(VaultItem item) {
   final t = item.type.template;
@@ -94,10 +102,9 @@ class ItemTile extends ConsumerWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: HeroText(
                             item.name.isEmpty ? 'Untitled' : item.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            tag: 'name-${item.id}',
                             style: context.t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -111,12 +118,7 @@ class ItemTile extends ConsumerWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
-                            itemSubtitle(item),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.t.bodySmall,
-                          ),
+                          child: HeroText(itemSubtitle(item), tag: 'sub-${item.id}', style: context.t.bodySmall),
                         ),
                         if (item.attachments.isNotEmpty) ...[
                           const SizedBox(width: 6),
@@ -159,7 +161,12 @@ class _InlineTotp extends ConsumerWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedCode(code: config.codeAt(now), urgent: config.secondsRemaining(now) <= 5, size: 15),
+              HeroTotpCode(
+                tag: 'totp-${item.id}',
+                code: config.codeAt(now),
+                urgent: config.secondsRemaining(now) <= 5,
+                size: 15,
+              ),
               const SizedBox(width: 8),
               SmoothCountdown(period: config.period, size: 18, stroke: 2),
             ],

@@ -54,9 +54,17 @@ class PlatformSecurity {
 
   /// Copies text, flagged as sensitive on Android 13+ so the system preview
   /// overlay and clipboard history suggestions hide it.
-  Future<void> copyToClipboard(String text, {bool sensitive = true}) async {
+  ///
+  /// [clearAfter] schedules a native clear on Android that also runs while
+  /// the app is in the background (Dart cannot read or verify the clipboard
+  /// there).
+  Future<void> copyToClipboard(String text, {bool sensitive = true, Duration clearAfter = Duration.zero}) async {
     if (isAndroid) {
-      await _channel.invokeMethod('copyToClipboard', {'text': text, 'sensitive': sensitive});
+      await _channel.invokeMethod('copyToClipboard', {
+        'text': text,
+        'sensitive': sensitive,
+        'clearAfterMs': clearAfter.inMilliseconds,
+      });
     } else {
       await Clipboard.setData(ClipboardData(text: text));
     }
@@ -66,7 +74,7 @@ class PlatformSecurity {
     if (!isAndroid) return ClipboardClearResult.unsupported;
     final result = await _channel.invokeMethod<String>('clearClipboardIfMatches', {'sha256': sha256Hex});
     return switch (result) {
-      'cleared' => ClipboardClearResult.cleared,
+      'cleared' || 'cleared_blind' => ClipboardClearResult.cleared,
       'changed' => ClipboardClearResult.changed,
       'empty' => ClipboardClearResult.empty,
       _ => ClipboardClearResult.unreadable,

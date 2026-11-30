@@ -69,9 +69,7 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
             physics: const BouncingScrollPhysics(),
             children: [
-              Center(
-                child: VaultEmblem(size: 84, busy: _busy, icon: Icons.key_rounded),
-              ).enter(0),
+              Center(child: VaultEmblem(size: 64, busy: _busy)).enter(0),
               Text('Create your master password', textAlign: TextAlign.center, style: context.t.headlineSmall).enter(1),
               const SizedBox(height: 8),
               Text(

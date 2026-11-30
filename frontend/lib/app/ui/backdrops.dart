@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'logo.dart';
 import 'tokens.dart';
 
 /// Plain canvas behind full-bleed screens (auth, lock, onboarding). Kept as a
@@ -15,20 +16,15 @@ class ScreenBackground extends StatelessWidget {
 }
 
 /// The Citadel mark: a shield in a rounded tile with a hairline border.
+/// Shows the Citadel mark by default, or [icon] for contextual screens.
 /// `busy` draws a thin progress arc around it (key derivation, unlocking);
-/// `open` turns it secure-green with an open lock when the vault unlocks.
+/// `open` turns the keyhole a quarter turn and the tile secure-green.
 class VaultEmblem extends StatefulWidget {
-  const VaultEmblem({
-    super.key,
-    this.size = 72,
-    this.busy = false,
-    this.open = false,
-    this.icon = Icons.shield_outlined,
-  });
+  const VaultEmblem({super.key, this.size = 72, this.busy = false, this.open = false, this.icon});
   final double size;
   final bool busy;
   final bool open;
-  final IconData icon;
+  final IconData? icon;
 
   @override
   State<VaultEmblem> createState() => _VaultEmblemState();
@@ -85,16 +81,27 @@ class _VaultEmblemState extends State<VaultEmblem> with SingleTickerProviderStat
               border: Border.all(color: widget.open ? c.secure.withValues(alpha: 0.35) : c.hairlineStrong),
             ),
             alignment: Alignment.center,
-            child: AnimatedSwitcher(
-              duration: Motion.medium,
-              transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
-              child: Icon(
-                widget.open ? Icons.lock_open_rounded : widget.icon,
-                key: ValueKey(widget.open),
-                color: tone,
-                size: s * 0.44,
-              ),
-            ),
+            child: widget.icon == null
+                ? TweenAnimationBuilder<double>(
+                    tween: Tween(end: widget.open ? 1 : 0),
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeInOutCubic,
+                    builder: (_, turn, _) => TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: tone),
+                      duration: Motion.medium,
+                      builder: (_, col, _) => CitadelMark(size: s * 0.64, color: col, turn: turn),
+                    ),
+                  )
+                : AnimatedSwitcher(
+                    duration: Motion.medium,
+                    transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
+                    child: Icon(
+                      widget.open ? Icons.lock_open_rounded : widget.icon,
+                      key: ValueKey(widget.open),
+                      color: tone,
+                      size: s * 0.44,
+                    ),
+                  ),
           ),
         ],
       ),

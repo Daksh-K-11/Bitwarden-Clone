@@ -163,8 +163,8 @@ class BackupScreen extends ConsumerWidget {
               SettingsTile(
                 icon: Icons.table_chart_rounded,
                 color: c.danger,
-                title: 'Plain CSV (Bitwarden)',
-                subtitle: 'Logins and notes only',
+                title: 'Plain CSV',
+                subtitle: 'Logins and notes · works with most password managers',
                 onTap: () => _export(context, ref, 'csv'),
               ),
             ],
@@ -175,7 +175,7 @@ class BackupScreen extends ConsumerWidget {
               SettingsTile(
                 icon: Icons.file_download_rounded,
                 title: 'Import from file',
-                subtitle: 'Citadel, Bitwarden JSON or CSV',
+                subtitle: 'Citadel, or JSON / CSV from another password manager',
                 onTap: () => _import(context, ref),
               ),
             ],

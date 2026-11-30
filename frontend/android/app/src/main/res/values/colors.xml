@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Citadel brand cobalt (matches AppColors.light.accentFill). -->
+    <color name="ic_launcher_background">#3150D4</color>
+    <!-- App canvases, so the launch window never flashes the wrong colour. -->
+    <color name="launch_background">#F6F6F3</color>
+</resources>
