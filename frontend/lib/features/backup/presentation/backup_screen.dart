@@ -205,18 +205,58 @@ class BackupScreen extends ConsumerWidget {
         () => ref.read(backupServiceProvider).verify(data, password: password),
       );
       if (!context.mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          scrollable: true,
-          icon: Icon(Icons.verified_rounded, color: c.c.secure),
-          title: const Text('Backup is intact'),
-          content: Text(
-            'Created ${DateFormat.yMMMd().add_jm().format(v.header.createdAt.toLocal())}\n'
-            '${v.items} items · ${v.folders} folders · ${v.tags} tags · ${v.attachments} attachments'
-            '${v.missingAttachments > 0 ? '\n${v.missingAttachments} attachment(s) were unavailable when backed up' : ''}',
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      await showAppSheet<void>(
+        context,
+        (c) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetTitle(
+              title: 'Backup verified',
+              message:
+                  'Decrypted and checked. Created ${DateFormat.yMMMd().add_jm().format(v.header.createdAt.toLocal())}.',
+              icon: Icons.verified_outlined,
+              tone: c.c.secure,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.xl - 4),
+              child: Panel(
+                padding: const EdgeInsets.symmetric(vertical: Space.lg),
+                child: Row(
+                  children: [
+                    for (final (n, label) in [
+                      (v.items, 'Items'),
+                      (v.folders, 'Folders'),
+                      (v.tags, 'Tags'),
+                      (v.attachments, 'Files'),
+                    ])
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Text('$n', style: c.t.headlineSmall),
+                            const SizedBox(height: 2),
+                            Text(label, style: c.t.bodySmall),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (v.missingAttachments > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl - 4, Space.md, Space.xl - 4, 0),
+                child: InfoBanner(
+                  icon: Icons.warning_amber_rounded,
+                  color: c.c.warn,
+                  text: '${v.missingAttachments} attachment(s) were unavailable when this backup was made.',
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.xl - 4, Space.xl, Space.xl - 4, Space.lg),
+              child: FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
+            ),
+          ],
         ),
       );
     } on PasswordRequiredException catch (e) {
@@ -224,7 +264,8 @@ class BackupScreen extends ConsumerWidget {
       final pw = await promptText(
         context,
         title: 'Password required',
-        label: e.toString(),
+        message: e.toString(),
+        label: 'Export password',
         obscure: true,
         confirm: 'Verify',
       );
@@ -237,31 +278,24 @@ class BackupScreen extends ConsumerWidget {
   }
 
   Future<void> _restore(BuildContext context, WidgetRef ref, Uint8List data, {String? password}) async {
-    final mode = await showDialog<String>(
-      context: context,
-      builder: (c) => SimpleDialog(
-        title: const Text('Restore backup'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Text('A safety backup of your current vault is taken first.'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 'merge'),
-            child: const ListTile(
-              title: Text('Merge'),
-              subtitle: Text('Add/overwrite items from the backup, keep everything else'),
-            ),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 'replace'),
-            child: const ListTile(
-              title: Text('Replace'),
-              subtitle: Text('Current items not in the backup move to Trash'),
-            ),
-          ),
-        ],
-      ),
+    final mode = await showChoiceSheet<String>(
+      context,
+      title: 'Restore backup',
+      message: 'A safety backup of your current vault is taken first.',
+      options: const [
+        ChoiceOption(
+          'merge',
+          'Merge',
+          detail: 'Add or update items from the backup, keep everything else',
+          icon: Icons.call_merge_rounded,
+        ),
+        ChoiceOption(
+          'replace',
+          'Replace',
+          detail: 'Current items not in the backup move to Trash',
+          icon: Icons.swap_horiz_rounded,
+        ),
+      ],
     );
     if (mode == null || !context.mounted) return;
     try {

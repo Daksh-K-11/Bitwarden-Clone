@@ -327,44 +327,56 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       case FieldKind.select:
         final options = [...spec.options];
         if (c.text.isNotEmpty && !options.contains(c.text)) options.add(c.text);
-        return DropdownButtonFormField<String>(
-          initialValue: c.text.isEmpty ? null : c.text,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: spec.label),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('—')),
-            for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
-          ],
-          onChanged: (v) {
-            c.text = v ?? '';
-            _touch();
-          },
+        return PickerField<String>(
+          label: spec.label,
+          value: c.text.isEmpty ? null : c.text,
+          options: [const ChoiceOption('', 'None'), for (final o in options) ChoiceOption(o, o)],
+          onChanged: (v) => setState(() {
+            c.text = v;
+            _dirty = true;
+          }),
         );
       case FieldKind.month:
-        return DropdownButtonFormField<String>(
-          initialValue: c.text.isEmpty ? null : c.text.padLeft(2, '0'),
-          decoration: InputDecoration(labelText: spec.label),
-          items: [
+        const months = [
+          'January',
+          'February',
+          'March',
+          'April',
+          'May',
+          'June',
+          'July',
+          'August',
+          'September',
+          'October',
+          'November',
+          'December',
+        ];
+        return PickerField<String>(
+          label: spec.label,
+          sheetTitle: 'Expiry month',
+          value: c.text.isEmpty ? null : c.text.padLeft(2, '0'),
+          options: [
             for (var m = 1; m <= 12; m++)
-              DropdownMenuItem(value: '$m'.padLeft(2, '0'), child: Text('$m'.padLeft(2, '0'))),
+              ChoiceOption('$m'.padLeft(2, '0'), '${'$m'.padLeft(2, '0')} · ${months[m - 1]}'),
           ],
-          onChanged: (v) {
-            c.text = v ?? '';
-            _touch();
-          },
+          onChanged: (v) => setState(() {
+            c.text = v;
+            _dirty = true;
+          }),
         );
       case FieldKind.year:
         final now = DateTime.now().year;
         final years = [for (var y = now - 10; y <= now + 20; y++) '$y'];
         if (c.text.isNotEmpty && !years.contains(c.text)) years.insert(0, c.text);
-        return DropdownButtonFormField<String>(
-          initialValue: c.text.isEmpty ? null : c.text,
-          decoration: InputDecoration(labelText: spec.label),
-          items: [for (final y in years) DropdownMenuItem(value: y, child: Text(y))],
-          onChanged: (v) {
-            c.text = v ?? '';
-            _touch();
-          },
+        return PickerField<String>(
+          label: spec.label,
+          sheetTitle: 'Expiry year',
+          value: c.text.isEmpty ? null : c.text,
+          options: [for (final y in years) ChoiceOption(y, y, detail: int.tryParse(y)! < now ? 'Expired' : null)],
+          onChanged: (v) => setState(() {
+            c.text = v;
+            _dirty = true;
+          }),
         );
       case FieldKind.date:
         return TextField(
@@ -1004,118 +1016,196 @@ class _AddRowButton extends StatelessWidget {
 const tagPalette = [0xFF6366F1, 0xFF0EA5E9, 0xFF10B981, 0xFFF59E0B, 0xFFEF4444, 0xFFEC4899, 0xFF8B5CF6, 0xFF64748B];
 
 /// Manual TOTP entry: accepts an otpauth:// URI or a base32 secret, with
-/// algorithm/digits/period options and a live preview before saving.
-Future<String?> showTotpEntryDialog(BuildContext context) => showDialog<String>(
-  context: context,
-  builder: (c) {
-    final secret = TextEditingController();
-    var alg = TotpAlgorithm.sha1;
-    var digits = 6;
-    var period = 30;
-    String? error;
-    TotpConfig? preview;
-    return StatefulBuilder(
-      builder: (c, set) {
-        void validate() {
-          try {
-            final raw = secret.text.trim();
-            final cfg = raw.toLowerCase().startsWith('otpauth://') || raw.toLowerCase().startsWith('steam://')
-                ? TotpConfig.parse(raw)
-                : TotpConfig(secret: Base32.decode(raw), algorithm: alg, digits: digits, period: period);
-            TotpConfig.parse(cfg.toUri());
-            preview = cfg;
-            error = null;
-          } catch (e) {
-            preview = null;
-            error = secret.text.isEmpty ? null : '$e';
-          }
-        }
+/// optional algorithm/digits/period and a live preview before saving.
+Future<String?> showTotpEntryDialog(BuildContext context) =>
+    showAppSheet<String>(context, (_) => const _TotpEntrySheet());
 
-        final isUri = secret.text.trim().contains('://');
-        return AlertDialog(
-          scrollable: true,
-          title: const Text('Authenticator key'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: secret,
-                  autofocus: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: 'Secret key or otpauth:// URI',
-                    errorText: error,
-                    errorMaxLines: 3,
-                  ),
-                  onChanged: (_) => set(validate),
-                ),
-                if (!isUri) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<TotpAlgorithm>(
-                    initialValue: alg,
-                    decoration: const InputDecoration(labelText: 'Algorithm'),
-                    items: [
-                      for (final a in TotpAlgorithm.values)
-                        DropdownMenuItem(value: a, child: Text(a.name.toUpperCase())),
-                    ],
-                    onChanged: (v) => set(() {
-                      alg = v!;
-                      validate();
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          initialValue: digits,
-                          decoration: const InputDecoration(labelText: 'Digits'),
-                          items: [
-                            for (final d in [6, 7, 8]) DropdownMenuItem(value: d, child: Text('$d')),
-                          ],
-                          onChanged: (v) => set(() {
-                            digits = v!;
-                            validate();
-                          }),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          initialValue: period,
-                          decoration: const InputDecoration(labelText: 'Period'),
-                          items: [
-                            for (final p in [30, 60, 90]) DropdownMenuItem(value: p, child: Text('${p}s')),
-                          ],
-                          onChanged: (v) => set(() {
-                            period = v!;
-                            validate();
-                          }),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (preview != null) ...[
-                  const SizedBox(height: 16),
-                  const Text('Preview - compare with the code shown by the service:'),
-                  const SizedBox(height: 8),
-                  TotpCodeView(config: preview!, compact: true),
-                ],
-              ],
+class _TotpEntrySheet extends StatefulWidget {
+  const _TotpEntrySheet();
+  @override
+  State<_TotpEntrySheet> createState() => _TotpEntrySheetState();
+}
+
+class _TotpEntrySheetState extends State<_TotpEntrySheet> {
+  final _secret = TextEditingController();
+  var _alg = TotpAlgorithm.sha1;
+  var _digits = 6;
+  var _period = 30;
+  bool _advanced = false;
+  String? _error;
+  TotpConfig? _preview;
+
+  @override
+  void dispose() {
+    _secret.dispose();
+    super.dispose();
+  }
+
+  bool get _isUri => _secret.text.trim().contains('://');
+
+  void _validate() {
+    final raw = _secret.text.trim().replaceAll(' ', '');
+    if (raw.isEmpty) {
+      _preview = null;
+      _error = null;
+      return;
+    }
+    try {
+      final lower = raw.toLowerCase();
+      final cfg = lower.startsWith('otpauth://') || lower.startsWith('steam://')
+          ? TotpConfig.parse(raw)
+          : TotpConfig(secret: Base32.decode(raw), algorithm: _alg, digits: _digits, period: _period);
+      TotpConfig.parse(cfg.toUri());
+      _preview = cfg;
+      _error = null;
+    } catch (_) {
+      _preview = null;
+      _error = _isUri
+          ? 'This link is not a valid authenticator link.'
+          : 'Not a valid key. Keys use letters A-Z and digits 2-7.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final summary = '${_alg.name.toUpperCase()} · $_digits digits · ${_period}s';
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetTitle(
+              title: 'Enter authenticator key',
+              message: 'Paste the setup key the website shows next to its QR code.',
+              icon: Icons.keyboard_outlined,
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: preview == null ? null : () => Navigator.pop(c, preview!.toUri()),
-              child: const Text('Save'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.xl - 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _secret,
+                    autofocus: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textCapitalization: TextCapitalization.characters,
+                    style: context.mono(),
+                    decoration: InputDecoration(
+                      labelText: 'Setup key or otpauth:// link',
+                      errorText: _error,
+                      errorMaxLines: 2,
+                    ),
+                    onChanged: (_) => setState(_validate),
+                  ),
+                  if (!_isUri) ...[
+                    const SizedBox(height: Space.xs),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: c.textMuted),
+                        onPressed: () => setState(() => _advanced = !_advanced),
+                        icon: AnimatedRotation(
+                          turns: _advanced ? 0.5 : 0,
+                          duration: Motion.fast,
+                          child: const Icon(Icons.expand_more_rounded, size: 20),
+                        ),
+                        label: Text('Advanced · $summary'),
+                      ),
+                    ),
+                    AnimatedSize(
+                      duration: Motion.medium,
+                      curve: Motion.out,
+                      child: !_advanced
+                          ? const SizedBox(width: double.infinity)
+                          : Column(
+                              children: [
+                                const SizedBox(height: Space.xs),
+                                PickerField<TotpAlgorithm>(
+                                  label: 'Algorithm',
+                                  value: _alg,
+                                  options: [
+                                    for (final a in TotpAlgorithm.values)
+                                      ChoiceOption(
+                                        a,
+                                        a.name.toUpperCase(),
+                                        detail: a == TotpAlgorithm.sha1 ? 'Most common' : null,
+                                      ),
+                                  ],
+                                  onChanged: (v) => setState(() {
+                                    _alg = v;
+                                    _validate();
+                                  }),
+                                ),
+                                const SizedBox(height: Space.md),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: PickerField<int>(
+                                        label: 'Digits',
+                                        value: _digits,
+                                        options: [
+                                          for (final d in [6, 7, 8]) ChoiceOption(d, '$d digits'),
+                                        ],
+                                        onChanged: (v) => setState(() {
+                                          _digits = v;
+                                          _validate();
+                                        }),
+                                      ),
+                                    ),
+                                    const SizedBox(width: Space.md),
+                                    Expanded(
+                                      child: PickerField<int>(
+                                        label: 'Period',
+                                        value: _period,
+                                        options: [
+                                          for (final p in [30, 60, 90]) ChoiceOption(p, '$p seconds'),
+                                        ],
+                                        onChanged: (v) => setState(() {
+                                          _period = v;
+                                          _validate();
+                                        }),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                    ),
+                  ],
+                  AnimatedSize(
+                    duration: Motion.medium,
+                    curve: Motion.out,
+                    child: _preview == null
+                        ? const SizedBox(width: double.infinity, height: Space.lg)
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(vertical: Space.lg),
+                            child: Panel(
+                              color: c.surface2,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Check it matches the website', style: context.t.bodySmall),
+                                  const SizedBox(height: Space.xs),
+                                  TotpCodeView(config: _preview!, compact: true),
+                                ],
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            SheetActions(
+              confirm: 'Add key',
+              onConfirm: _preview == null ? null : () => Navigator.pop(context, _preview!.toUri()),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
-  },
-);
+  }
+}

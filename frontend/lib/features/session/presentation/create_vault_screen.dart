@@ -163,13 +163,24 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
                   icon: Icons.memory_rounded,
                   title: 'Key strength',
                   subtitle: KdfParams.fromPreset(preset, ref.read(cryptoProvider).randomBytes(16)).describe(),
-                  trailing: DropdownButton<KdfPreset>(
-                    value: preset,
-                    underline: const SizedBox.shrink(),
-                    borderRadius: BorderRadius.circular(Radii.md),
-                    items: [for (final p in KdfPreset.values) DropdownMenuItem(value: p, child: Text(p.name))],
-                    onChanged: (p) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(kdfPreset: p)),
-                  ),
+                  trailing: Text(preset.name, style: context.t.labelLarge?.copyWith(color: c.accent)),
+                  onTap: () async {
+                    final p = await showChoiceSheet<KdfPreset>(
+                      context,
+                      title: 'Key strength',
+                      message: 'Higher is harder to crack but slower to unlock on this device.',
+                      selected: preset,
+                      options: [
+                        for (final p in KdfPreset.values)
+                          ChoiceOption(
+                            p,
+                            p.name,
+                            detail: KdfParams.fromPreset(p, ref.read(cryptoProvider).randomBytes(16)).describe(),
+                          ),
+                      ],
+                    );
+                    if (p != null) await ref.read(settingsProvider.notifier).update((s) => s.copyWith(kdfPreset: p));
+                  },
                 ),
               ),
               const SizedBox(height: Space.xl),

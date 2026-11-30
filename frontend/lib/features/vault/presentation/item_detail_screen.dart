@@ -140,7 +140,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 ],
               ),
             ).enter(3),
-          if (!item.isTrashed) _QuickActions(item: item, gate: () => _gate(item, t.spec('password'))).enter(3),
+          // if (!item.isTrashed) _QuickActions(item: item, gate: () => _gate(item, t.spec('password'))).enter(3),
           if (item.archived && !item.isTrashed)
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
@@ -426,101 +426,101 @@ class _TagPill extends StatelessWidget {
 }
 
 /// One-tap actions under the header: copy username / password, open site.
-class _QuickActions extends ConsumerWidget {
-  const _QuickActions({required this.item, required this.gate});
-  final VaultItem item;
-  final Future<bool> Function() gate;
+// class _QuickActions extends ConsumerWidget {
+//   const _QuickActions({required this.item, required this.gate});
+//   final VaultItem item;
+//   final Future<bool> Function() gate;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final user = item.fields['username'] ?? item.fields['email'] ?? '';
-    final pass = item.fields['password'] ?? '';
-    final site = item.uris.isEmpty ? '' : item.uris.first;
-    final actions = <Widget>[
-      if (user.isNotEmpty)
-        _QuickAction(
-          icon: Icons.person_rounded,
-          label: 'Copy username',
-          onTap: () => copySecret(context, ref, user, 'Username', sensitive: false),
-        ),
-      if (pass.isNotEmpty)
-        _QuickAction(
-          icon: Icons.key_rounded,
-          label: 'Copy password',
-          primary: true,
-          onTap: () async {
-            if (!await gate() || !context.mounted) return;
-            await copySecret(context, ref, pass, 'Password');
-          },
-        ),
-      if (site.isNotEmpty)
-        _QuickAction(
-          icon: Icons.open_in_new_rounded,
-          label: 'Open site',
-          onTap: () {
-            final uri = Uri.tryParse(site.contains('://') ? site : 'https://$site');
-            if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-              launchUrl(uri, mode: LaunchMode.externalApplication);
-            }
-          },
-        ),
-    ];
-    if (actions.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(width: Space.sm),
-            Flexible(
-              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: actions[i]),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+//   @override
+//   Widget build(BuildContext context, WidgetRef ref) {
+//     final user = item.fields['username'] ?? item.fields['email'] ?? '';
+//     final pass = item.fields['password'] ?? '';
+//     final site = item.uris.isEmpty ? '' : item.uris.first;
+//     final actions = <Widget>[
+//       if (user.isNotEmpty)
+//         _QuickAction(
+//           icon: Icons.person_rounded,
+//           label: 'Copy username',
+//           onTap: () => copySecret(context, ref, user, 'Username', sensitive: false),
+//         ),
+//       if (pass.isNotEmpty)
+//         _QuickAction(
+//           icon: Icons.key_rounded,
+//           label: 'Copy password',
+//           primary: true,
+//           onTap: () async {
+//             if (!await gate() || !context.mounted) return;
+//             await copySecret(context, ref, pass, 'Password');
+//           },
+//         ),
+//       if (site.isNotEmpty)
+//         _QuickAction(
+//           icon: Icons.open_in_new_rounded,
+//           label: 'Open site',
+//           onTap: () {
+//             final uri = Uri.tryParse(site.contains('://') ? site : 'https://$site');
+//             if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+//               launchUrl(uri, mode: LaunchMode.externalApplication);
+//             }
+//           },
+//         ),
+//     ];
+//     if (actions.isEmpty) return const SizedBox.shrink();
+//     return Padding(
+//       padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
+//       child: Row(
+//         mainAxisAlignment: MainAxisAlignment.center,
+//         children: [
+//           for (var i = 0; i < actions.length; i++) ...[
+//             if (i > 0) const SizedBox(width: Space.sm),
+//             Flexible(
+//               child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: actions[i]),
+//             ),
+//           ],
+//         ],
+//       ),
+//     );
+//   }
+// }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({required this.icon, required this.label, required this.onTap, this.primary = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
+// class _QuickAction extends StatelessWidget {
+//   const _QuickAction({required this.icon, required this.label, required this.onTap, this.primary = false});
+//   final IconData icon;
+//   final String label;
+//   final VoidCallback onTap;
+//   final bool primary;
 
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return Pressable(
-      onTap: onTap,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          color: primary ? c.accentFill : c.surface1,
-          borderRadius: BorderRadius.circular(Radii.md),
-          border: primary ? null : Border.all(color: c.hairlineStrong),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18, color: primary ? c.onAccent : c.text),
-            const SizedBox(width: Space.sm),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.t.labelLarge?.copyWith(color: primary ? c.onAccent : c.text),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+//   @override
+//   Widget build(BuildContext context) {
+//     final c = context.c;
+//     return Pressable(
+//       onTap: onTap,
+//       child: Container(
+//         height: 52,
+//         decoration: BoxDecoration(
+//           color: primary ? c.accentFill : c.surface1,
+//           borderRadius: BorderRadius.circular(Radii.md),
+//           border: primary ? null : Border.all(color: c.hairlineStrong),
+//         ),
+//         child: Row(
+//           mainAxisAlignment: MainAxisAlignment.center,
+//           children: [
+//             Icon(icon, size: 18, color: primary ? c.onAccent : c.text),
+//             const SizedBox(width: Space.sm),
+//             Flexible(
+//               child: Text(
+//                 label,
+//                 maxLines: 1,
+//                 overflow: TextOverflow.ellipsis,
+//                 style: context.t.labelLarge?.copyWith(color: primary ? c.onAccent : c.text),
+//               ),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
 
 class _MetaRow extends StatelessWidget {
   const _MetaRow({required this.icon, required this.label, required this.value});

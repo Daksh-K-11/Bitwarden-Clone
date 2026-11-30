@@ -39,17 +39,14 @@ class FoldersScreen extends ConsumerWidget {
         final others = vault.folders.values
             .where((x) => !folderWithDescendants(f.id, vault.folders).contains(x.id))
             .toList();
-        target = await showDialog<String>(
-          context: context,
-          builder: (c) => SimpleDialog(
-            title: Text('Delete "${f.name}"?'),
-            children: [
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text('Move its $n item(s) to:')),
-              SimpleDialogOption(onPressed: () => Navigator.pop(c, ''), child: const Text('No folder')),
-              for (final o in others)
-                SimpleDialogOption(onPressed: () => Navigator.pop(c, o.id), child: Text(folderPath(o.id, vault))),
-            ],
-          ),
+        target = await showChoiceSheet<String>(
+          context,
+          title: 'Delete "${f.name}"?',
+          message: 'Items are never deleted with a folder. Move its $n item${n == 1 ? '' : 's'} to:',
+          options: [
+            const ChoiceOption('', 'No folder', icon: Icons.folder_off_outlined),
+            for (final o in others) ChoiceOption(o.id, folderPath(o.id, vault), icon: Icons.folder_outlined),
+          ],
         );
         if (target == null) return;
       } else {

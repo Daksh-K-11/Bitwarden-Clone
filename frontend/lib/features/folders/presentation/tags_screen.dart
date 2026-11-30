@@ -13,58 +13,13 @@ class TagsScreen extends ConsumerWidget {
   const TagsScreen({super.key});
 
   Future<void> _edit(BuildContext context, WidgetRef ref, {Tag? tag}) async {
-    final name = TextEditingController(text: tag?.name);
-    var color = tag?.color ?? tagPalette.first;
-    final r = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          scrollable: true,
-          title: Text(tag == null ? 'New tag' : 'Edit tag'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Name'),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final p in tagPalette)
-                    GestureDetector(
-                      onTap: () => set(() => color = p),
-                      child: CircleAvatar(
-                        radius: 16,
-                        backgroundColor: Color(p),
-                        child: color == p ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : null,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
-          ],
-        ),
-      ),
-    );
-    if (r == true && name.text.trim().isNotEmpty) {
-      await ref.read(vaultProvider.notifier).saveTag(id: tag?.id, name: name.text, color: color);
-      if (context.mounted) {
-        showActionSnack(
-          context,
-          tag == null ? 'Tag "${name.text.trim()}" created' : 'Tag updated',
-          icon: Icons.sell_outlined,
-        );
-      }
+    final r = await showAppSheet<(String, int)>(context, (_) => _TagSheet(tag: tag));
+    if (r == null) return;
+    final (name, color) = r;
+    await ref.read(vaultProvider.notifier).saveTag(id: tag?.id, name: name, color: color);
+    if (context.mounted) {
+      showActionSnack(context, tag == null ? 'Tag "$name" created' : 'Tag updated', icon: Icons.sell_outlined);
     }
-    Future<void>.delayed(const Duration(milliseconds: 500), name.dispose); // after dialog close animation
   }
 
   @override
@@ -135,6 +90,118 @@ class TagsScreen extends ConsumerWidget {
                 );
               },
             ),
+    );
+  }
+}
+
+/// Create / edit a tag: live preview, name, colour swatches.
+class _TagSheet extends StatefulWidget {
+  const _TagSheet({this.tag});
+  final Tag? tag;
+  @override
+  State<_TagSheet> createState() => _TagSheetState();
+}
+
+class _TagSheetState extends State<_TagSheet> {
+  late final _name = TextEditingController(text: widget.tag?.name);
+  late int _color = widget.tag?.color ?? tagPalette.first;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_name.text.trim().isEmpty) return;
+    Navigator.pop(context, (_name.text.trim(), _color));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final col = Color(_color);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetTitle(
+          title: widget.tag == null ? 'New tag' : 'Edit tag',
+          message: 'Tags work across folders and item types.',
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.xl - 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: AnimatedContainer(
+                  duration: Motion.fast,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: col.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: col.withValues(alpha: 0.32)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(color: col, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _name.text.trim().isEmpty ? 'Tag name' : _name.text.trim(),
+                        style: context.t.labelLarge?.copyWith(color: _name.text.trim().isEmpty ? c.textFaint : c.text),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.lg),
+              TextField(
+                controller: _name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _save(),
+                decoration: const InputDecoration(labelText: 'Name'),
+              ),
+              const SizedBox(height: Space.lg),
+              Text('Colour', style: context.t.labelMedium?.copyWith(color: c.textMuted)),
+              const SizedBox(height: Space.sm),
+              Wrap(
+                spacing: Space.sm + 2,
+                runSpacing: Space.sm + 2,
+                children: [
+                  for (final p in tagPalette)
+                    GestureDetector(
+                      onTap: () => setState(() => _color = p),
+                      child: AnimatedContainer(
+                        duration: Motion.fast,
+                        width: 38,
+                        height: 38,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(Radii.md),
+                          border: Border.all(color: _color == p ? Color(p) : Colors.transparent, width: 2),
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(color: Color(p), borderRadius: BorderRadius.circular(Radii.sm)),
+                          child: _color == p ? const Icon(Icons.check_rounded, color: Colors.white, size: 16) : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: Space.xl),
+            ],
+          ),
+        ),
+        SheetActions(confirm: 'Save', onConfirm: _name.text.trim().isEmpty ? null : _save),
+      ],
     );
   }
 }

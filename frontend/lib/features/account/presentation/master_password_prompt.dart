@@ -11,7 +11,15 @@ import '../account_service.dart';
 Future<bool> confirmMasterPassword(BuildContext context, WidgetRef ref, {required String title}) async {
   while (true) {
     if (!context.mounted) return false;
-    final pw = await promptText(context, title: title, label: 'Master password', obscure: true, confirm: 'Confirm');
+    final pw = await promptText(
+      context,
+      title: title,
+      message: 'Fingerprint and PIN are not accepted for this action.',
+      icon: Icons.verified_user_outlined,
+      label: 'Master password',
+      obscure: true,
+      confirm: 'Confirm',
+    );
     if (pw == null || pw.isEmpty || !context.mounted) return false;
     try {
       await runBusy(context, 'Verifying…', () => ref.read(accountServiceProvider).verifyMasterPassword(pw));

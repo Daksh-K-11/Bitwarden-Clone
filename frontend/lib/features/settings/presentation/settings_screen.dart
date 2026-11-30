@@ -399,21 +399,13 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<int?> _choose(BuildContext context, String title, Map<int, String> choices, int current) => showDialog<int>(
-    context: context,
-    builder: (c) => SimpleDialog(
-      title: Text(title),
-      children: [
-        RadioGroup<int>(
-          groupValue: current,
-          onChanged: (v) => Navigator.pop(c, v),
-          child: Column(
-            children: [for (final e in choices.entries) RadioListTile<int>(value: e.key, title: Text(e.value))],
-          ),
-        ),
-      ],
-    ),
-  );
+  Future<int?> _choose(BuildContext context, String title, Map<int, String> choices, int current) =>
+      showChoiceSheet<int>(
+        context,
+        title: title,
+        selected: current,
+        options: [for (final e in choices.entries) ChoiceOption(e.key, e.value)],
+      );
 
   Future<void> _toggleBiometric(BuildContext context, WidgetRef ref, bool on, {required bool allowCredential}) async {
     final unlock = ref.read(unlockServiceProvider);
@@ -442,20 +434,17 @@ class SettingsScreen extends ConsumerWidget {
       ref.invalidate(unlockOptionsProvider);
       return;
     }
-    final pin = await promptText(
+    final pin = await showPinSheet(
       context,
-      title: 'Choose a PIN (4-12 digits)',
-      label: 'PIN',
-      obscure: true,
-      keyboard: TextInputType.number,
+      title: 'Choose an app PIN',
+      message: 'A quick way to unlock on this device. It turns itself off after 5 wrong tries.',
     );
     if (pin == null || !context.mounted) return;
-    final again = await promptText(
+    final again = await showPinSheet(
       context,
-      title: 'Confirm PIN',
-      label: 'PIN',
-      obscure: true,
-      keyboard: TextInputType.number,
+      title: 'Confirm your PIN',
+      message: 'Enter the same PIN again.',
+      confirm: 'Set PIN',
     );
     if (again != pin) {
       if (context.mounted) showError(context, 'PINs do not match.');
@@ -475,7 +464,8 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _changeMaster(BuildContext context, WidgetRef ref) async {
     final current = await promptText(
       context,
-      title: 'Current master password',
+      title: 'Change master password',
+      message: 'First, confirm your current master password.',
       label: 'Current master password',
       obscure: true,
       confirm: 'Next',
@@ -484,7 +474,8 @@ class SettingsScreen extends ConsumerWidget {
     final next = await promptText(
       context,
       title: 'New master password',
-      label: 'New master password (12+ characters)',
+      message: 'At least 12 characters. A few random words work well.',
+      label: 'New master password',
       obscure: true,
       confirm: 'Next',
     );
@@ -495,10 +486,11 @@ class SettingsScreen extends ConsumerWidget {
     }
     final confirm = await promptText(
       context,
-      title: 'Confirm new master password',
+      title: 'Confirm new password',
+      message: 'Type it once more. There is no way to recover it if forgotten.',
       label: 'New master password',
       obscure: true,
-      confirm: 'Change',
+      confirm: 'Change password',
     );
     if (confirm != next) {
       if (context.mounted) showError(context, 'Passwords do not match.');
@@ -531,10 +523,11 @@ class SettingsScreen extends ConsumerWidget {
     if (!ok || !context.mounted) return;
     final pw = await promptText(
       context,
-      title: 'Master password',
+      title: 'Confirm to rotate',
+      message: 'Enter your master password to re-encrypt the vault.',
       label: 'Master password',
       obscure: true,
-      confirm: 'Rotate',
+      confirm: 'Rotate key',
     );
     if (pw == null || !context.mounted) return;
     try {
@@ -588,12 +581,12 @@ class SettingsScreen extends ConsumerWidget {
       return;
     }
     if (!context.mounted) return;
-    final code = await promptText(
+    final code = await showCodeSheet(
       context,
-      title: 'Enter emailed code',
-      label: '6-digit code',
-      keyboard: TextInputType.number,
+      title: 'Enter the code we emailed you',
+      message: 'This confirms it is really you deleting the account.',
       confirm: 'Delete account',
+      destructive: true,
     );
     if (code == null || code.trim().isEmpty) return;
     try {

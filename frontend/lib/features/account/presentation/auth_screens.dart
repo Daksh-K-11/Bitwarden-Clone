@@ -273,7 +273,7 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
       title: 'Check your email',
       subtitle: 'Enter the 6-digit code we sent to\n${widget.email}',
       children: [
-        _CodeBoxes(controller: _code, focus: _focus, busy: _busy, onComplete: _verify)
+        OtpBoxes(controller: _code, focus: _focus, busy: _busy, onComplete: _verify)
             .animate(key: ValueKey(_errorTick), autoPlay: _errorTick > 0)
             .shake(hz: 6, offset: const Offset(6, 0), duration: 360.ms),
         AnimatedSize(
@@ -320,85 +320,6 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
 
 /// Six digit boxes backed by one hidden text field (supports paste and the
 /// system's one-time-code autofill).
-class _CodeBoxes extends StatelessWidget {
-  const _CodeBoxes({required this.controller, required this.focus, required this.busy, required this.onComplete});
-  final TextEditingController controller;
-  final FocusNode focus;
-  final bool busy;
-  final VoidCallback onComplete;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return Stack(
-      children: [
-        // Hidden real input.
-        Opacity(
-          opacity: 0,
-          child: TextField(
-            controller: controller,
-            focusNode: focus,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            enableInteractiveSelection: false,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            onChanged: (v) {
-              if (v.length == 6) onComplete();
-            },
-          ),
-        ),
-        GestureDetector(
-          onTap: focus.requestFocus,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([controller, focus]),
-            builder: (context, _) {
-              final text = controller.text;
-              return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (var i = 0; i < 6; i++) ...[
-                    if (i == 3) const SizedBox(width: 6),
-                    Expanded(
-                      child: AnimatedContainer(
-                        duration: Motion.fast,
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: c.field,
-                          borderRadius: BorderRadius.circular(Radii.md),
-                          border: Border.all(
-                            color: focus.hasFocus && i == text.length.clamp(0, 5)
-                                ? c.accent
-                                : (i < text.length ? c.textFaint : c.hairlineStrong),
-                            width: focus.hasFocus && i == text.length.clamp(0, 5) ? 1.5 : 1,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: AnimatedSwitcher(
-                          duration: Motion.fast,
-                          transitionBuilder: (w, a) => FadeTransition(opacity: a, child: w),
-                          child: Text(
-                            i < text.length ? text[i] : '',
-                            key: ValueKey('$i${i < text.length ? text[i] : ''}'),
-                            style: context
-                                .mono(context.t.headlineSmall)
-                                .copyWith(fontWeight: FontWeight.w600, color: busy ? c.textMuted : c.text),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 // ---------------------------------------------------------------- restore
 
 /// Shown after signing in to an account that was deleted less than 30 days

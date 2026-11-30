@@ -12,11 +12,13 @@ import '../features/settings/settings_controller.dart';
 import 'lock_guard.dart';
 import 'providers.dart';
 import 'ui/effects.dart';
+import 'ui/sheets.dart';
 import 'ui/surfaces.dart';
 import 'ui/tokens.dart';
 
 export 'ui/effects.dart' show showToast;
 export 'ui/motion.dart';
+export 'ui/sheets.dart';
 export 'ui/surfaces.dart';
 export 'ui/tokens.dart';
 
@@ -78,26 +80,13 @@ Future<bool> confirmDialog(
 }) async {
   final r = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      scrollable: true,
-      icon: Icon(
-        destructive ? Icons.warning_amber_rounded : Icons.help_outline_rounded,
-        color: destructive ? c.c.danger : c.c.accent,
-      ),
-      title: Text(title, textAlign: TextAlign.center),
-      content: Text(message, style: TextStyle(color: c.c.textMuted)),
-      actionsAlignment: MainAxisAlignment.spaceBetween,
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(120, 46),
-            backgroundColor: destructive ? c.c.danger : c.c.accent,
-          ),
-          onPressed: () => Navigator.pop(c, true),
-          child: Text(confirm),
-        ),
-      ],
+    builder: (c) => _ConfirmDialog(
+      icon: destructive ? Icons.warning_amber_rounded : Icons.help_outline_rounded,
+      tone: destructive ? c.c.danger : c.c.accent,
+      title: title,
+      message: message,
+      confirm: confirm,
+      destructive: destructive,
     ),
   );
   return r ?? false;
@@ -110,78 +99,142 @@ Future<bool> typedConfirmDialog(
   required String message,
   required String word,
 }) async {
-  final ctrl = TextEditingController();
   final r = await showDialog<bool>(
     context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
-        scrollable: true,
-        icon: Icon(Icons.report_rounded, color: c.c.danger),
-        title: Text(title, textAlign: TextAlign.center),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(message, style: TextStyle(color: c.c.textMuted)),
-            const SizedBox(height: 16),
-            Text('Type "$word" to confirm', style: Theme.of(c).textTheme.labelMedium),
-            const SizedBox(height: 8),
-            TextField(controller: ctrl, autofocus: true, onChanged: (_) => set(() {})),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(120, 46), backgroundColor: c.c.danger),
-            onPressed: ctrl.text.trim().toUpperCase() == word.toUpperCase() ? () => Navigator.pop(c, true) : null,
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
+    builder: (c) => _ConfirmDialog(
+      icon: Icons.report_gmailerrorred_rounded,
+      tone: c.c.danger,
+      title: title,
+      message: message,
+      confirm: 'Confirm',
+      destructive: true,
+      word: word,
     ),
   );
-  _disposeAfterRouteAnimation(ctrl);
   return r ?? false;
 }
 
+/// Shared confirmation layout: tinted icon, left-aligned text, equal-width
+/// buttons. With [word], the confirm button unlocks once it is typed.
+class _ConfirmDialog extends StatefulWidget {
+  const _ConfirmDialog({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.message,
+    required this.confirm,
+    required this.destructive,
+    this.word,
+  });
+  final IconData icon;
+  final Color tone;
+  final String title;
+  final String message;
+  final String confirm;
+  final bool destructive;
+  final String? word;
+
+  @override
+  State<_ConfirmDialog> createState() => _ConfirmDialogState();
+}
+
+class _ConfirmDialogState extends State<_ConfirmDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  bool get _ok => widget.word == null || _ctrl.text.trim().toUpperCase() == widget.word!.toUpperCase();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(Space.xl - 2, Space.xl - 2, Space.xl - 2, Space.lg + 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconBadge(widget.icon, color: widget.tone, size: 40),
+              ),
+              const SizedBox(height: Space.lg),
+              Text(widget.title, style: context.t.titleLarge),
+              const SizedBox(height: Space.sm),
+              Text(widget.message, style: context.t.bodyMedium?.copyWith(color: c.textMuted)),
+              if (widget.word != null) ...[
+                const SizedBox(height: Space.lg),
+                TextField(
+                  controller: _ctrl,
+                  autofocus: true,
+                  autocorrect: false,
+                  textCapitalization: TextCapitalization.characters,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Type ${widget.word} to confirm',
+                    hintText: widget.word,
+                    suffixIcon: _ok ? Icon(Icons.check_circle_rounded, color: c.danger, size: 20) : null,
+                  ),
+                ),
+              ],
+              const SizedBox(height: Space.xl),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                  ),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: FilledButton(
+                      style: widget.destructive
+                          ? FilledButton.styleFrom(backgroundColor: c.danger, foregroundColor: Colors.white)
+                          : null,
+                      onPressed: _ok ? () => Navigator.pop(context, true) : null,
+                      child: Text(widget.confirm, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Text prompt (bottom sheet). Kept as the app-wide entry point.
 Future<String?> promptText(
   BuildContext context, {
   required String title,
+  String? message,
+  IconData? icon,
   String? initial,
   String label = 'Name',
+  String? hint,
   bool obscure = false,
   String confirm = 'Save',
   TextInputType? keyboard,
-}) async {
-  final ctrl = TextEditingController(text: initial);
-  final r = await showDialog<String>(
-    context: context,
-    builder: (c) => AlertDialog(
-      scrollable: true,
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        obscureText: obscure,
-        keyboardType: keyboard,
-        enableSuggestions: !obscure,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: label),
-        onSubmitted: (v) => Navigator.pop(c, v),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(100, 46)),
-          onPressed: () => Navigator.pop(c, ctrl.text),
-          child: Text(confirm),
-        ),
-      ],
-    ),
-  );
-  _disposeAfterRouteAnimation(ctrl);
-  return r;
-}
+}) => showTextSheet(
+  context,
+  title: title,
+  message: message,
+  icon: icon ?? (obscure ? Icons.key_outlined : null),
+  initial: initial,
+  label: label,
+  hint: hint,
+  obscure: obscure,
+  confirm: confirm,
+  keyboard: keyboard,
+);
 
 /// Runs [task] behind a blocking progress overlay with [label], so slow
 /// network / crypto work always shows feedback and cannot be double-tapped.
@@ -511,9 +564,3 @@ class SecretText extends StatelessWidget {
     );
   }
 }
-
-/// Dialog routes keep building their content during the close animation, so a
-/// controller disposed right after `showDialog` returns throws "used after
-/// being disposed". Dispose once the transition has finished instead.
-void _disposeAfterRouteAnimation(TextEditingController ctrl) =>
-    Future<void>.delayed(const Duration(milliseconds: 500), ctrl.dispose);
