@@ -232,6 +232,85 @@ class BusyCard extends StatelessWidget {
   }
 }
 
+/// Bottom confirmation for a completed operation, with an optional action
+/// (usually Undo). Lives in the app-level ScaffoldMessenger, so it survives
+/// the current screen closing (e.g. "Moved to Trash" after leaving an item).
+void showActionSnack(
+  BuildContext context,
+  String message, {
+  IconData icon = Icons.check_circle_outline_rounded,
+  String? actionLabel,
+  FutureOr<void> Function()? onAction,
+  Duration duration = const Duration(seconds: 4),
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  // Match the snackbar's own text colour so the icon reads in both themes.
+  final fg = Theme.of(context).snackBarTheme.contentTextStyle?.color ?? context.c.canvas;
+  HapticFeedback.lightImpact();
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: duration,
+        // With an action, Flutter keeps snackbars until tapped; always time out.
+        persist: false,
+        dismissDirection: DismissDirection.horizontal,
+        content: Row(
+          children: [
+            Icon(icon, size: 18, color: fg),
+            const SizedBox(width: 12),
+            Expanded(child: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
+        action: actionLabel == null
+            ? null
+            : SnackBarAction(
+                label: actionLabel,
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  onAction?.call();
+                },
+              ),
+      ),
+    );
+}
+
+/// Back handling for root screens. [onBack] gets the first chance (return
+/// true if it consumed the press, e.g. leaving selection mode); otherwise the
+/// first press shows a hint and a second press within 2 s leaves the app.
+class DoubleBackToExit extends StatefulWidget {
+  const DoubleBackToExit({super.key, required this.child, this.onBack});
+  final Widget child;
+  final bool Function()? onBack;
+
+  @override
+  State<DoubleBackToExit> createState() => _DoubleBackToExitState();
+}
+
+class _DoubleBackToExitState extends State<DoubleBackToExit> {
+  static const _window = Duration(seconds: 2);
+  DateTime? _last;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) return;
+      if (widget.onBack?.call() ?? false) return;
+      final now = DateTime.now();
+      if (_last != null && now.difference(_last!) < _window) {
+        ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+        SystemNavigator.pop();
+        return;
+      }
+      _last = now;
+      showActionSnack(context, 'Press back again to exit', icon: Icons.keyboard_return_rounded, duration: _window);
+    },
+    child: widget.child,
+  );
+}
+
 void showError(BuildContext context, Object error) {
   if (!context.mounted) return;
   HapticFeedback.heavyImpact();

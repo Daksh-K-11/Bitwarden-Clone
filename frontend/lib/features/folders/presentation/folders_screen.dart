@@ -23,6 +23,9 @@ class FoldersScreen extends ConsumerWidget {
       if (name == null || name.trim().isEmpty) return;
       try {
         await ctrl.saveFolder(name: name, parentId: parentId);
+        if (context.mounted) {
+          showActionSnack(context, 'Folder "${name.trim()}" created', icon: Icons.create_new_folder_outlined);
+        }
       } catch (e) {
         if (context.mounted) showError(context, e);
       }
@@ -62,6 +65,7 @@ class FoldersScreen extends ConsumerWidget {
       try {
         if (n > 0) await ref.read(backupServiceProvider).backupBeforeDestructive('delete-folder');
         await ctrl.deleteFolder(f.id, moveItemsTo: (target?.isEmpty ?? true) ? null : target);
+        if (context.mounted) showActionSnack(context, 'Folder "${f.name}" deleted', icon: Icons.folder_delete_outlined);
       } catch (e) {
         if (context.mounted) showError(context, e);
       }
@@ -91,6 +95,15 @@ class FoldersScreen extends ConsumerWidget {
                       final name = await promptText(context, title: 'Rename folder', initial: f.name);
                       if (name != null && name.trim().isNotEmpty) {
                         await ctrl.saveFolder(id: f.id, name: name, parentId: f.parentId);
+                        if (context.mounted) {
+                          showActionSnack(
+                            context,
+                            'Renamed to "${name.trim()}"',
+                            icon: Icons.drive_file_rename_outline_rounded,
+                            actionLabel: 'Undo',
+                            onAction: () => ctrl.saveFolder(id: f.id, name: f.name, parentId: f.parentId),
+                          );
+                        }
                       }
                     case 'sub':
                       await create(parentId: f.id);
@@ -99,6 +112,15 @@ class FoldersScreen extends ConsumerWidget {
                       if (target == null) return;
                       try {
                         await ctrl.saveFolder(id: f.id, name: f.name, parentId: target.isEmpty ? null : target);
+                        if (context.mounted) {
+                          showActionSnack(
+                            context,
+                            'Folder moved',
+                            icon: Icons.drive_file_move_outline,
+                            actionLabel: 'Undo',
+                            onAction: () => ctrl.saveFolder(id: f.id, name: f.name, parentId: f.parentId),
+                          );
+                        }
                       } catch (e) {
                         if (context.mounted) showError(context, e);
                       }

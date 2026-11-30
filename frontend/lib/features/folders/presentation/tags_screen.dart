@@ -56,6 +56,13 @@ class TagsScreen extends ConsumerWidget {
     );
     if (r == true && name.text.trim().isNotEmpty) {
       await ref.read(vaultProvider.notifier).saveTag(id: tag?.id, name: name.text, color: color);
+      if (context.mounted) {
+        showActionSnack(
+          context,
+          tag == null ? 'Tag "${name.text.trim()}" created' : 'Tag updated',
+          icon: Icons.sell_outlined,
+        );
+      }
     }
     Future<void>.delayed(const Duration(milliseconds: 500), name.dispose); // after dialog close animation
   }
@@ -110,7 +117,12 @@ class TagsScreen extends ConsumerWidget {
                               confirm: 'Delete',
                               destructive: true,
                             );
-                            if (ok) await ref.read(vaultProvider.notifier).deleteTag(t.id);
+                            if (ok) {
+                              await ref.read(vaultProvider.notifier).deleteTag(t.id);
+                              if (context.mounted) {
+                                showActionSnack(context, 'Tag "${t.name}" deleted', icon: Icons.sell_outlined);
+                              }
+                            }
                           }
                         },
                         itemBuilder: (_) => const [

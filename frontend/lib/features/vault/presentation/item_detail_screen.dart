@@ -82,7 +82,19 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                 item.favorite ? Icons.star_rounded : Icons.star_outline_rounded,
                 color: item.favorite ? c.warn : null,
               ),
-              onPressed: () => ctrl.toggleFavorite(item.id),
+              onPressed: () async {
+                final wasFav = item.favorite;
+                await ctrl.toggleFavorite(item.id);
+                if (!context.mounted) return;
+                showActionSnack(
+                  context,
+                  wasFav ? 'Removed from favorites' : 'Added to favorites',
+                  icon: wasFav ? Icons.star_outline_rounded : Icons.star_rounded,
+                  actionLabel: 'Undo',
+                  onAction: () => ctrl.toggleFavorite(item.id),
+                  duration: const Duration(seconds: 3),
+                );
+              },
             ),
           PopupMenuButton<String>(
             onSelected: (v) => _menu(v, item),
@@ -129,6 +141,15 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               ),
             ).enter(3),
           if (!item.isTrashed) _QuickActions(item: item, gate: () => _gate(item, t.spec('password'))).enter(3),
+          if (item.archived && !item.isTrashed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
+              child: InfoBanner(
+                icon: Icons.archive_outlined,
+                text: 'Archived · hidden from your vault and search',
+                action: TextButton(onPressed: () => _menu('archive', item), child: const Text('Unarchive')),
+              ),
+            ),
           if (item.isTrashed)
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.page, Space.lg, Space.page, 0),
@@ -311,14 +332,41 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             seq: 0,
           ),
         );
-        if (mounted) context.replace('/item/${copy.id}');
+        if (!mounted) return;
+        showActionSnack(context, 'Duplicate created', icon: Icons.copy_all_rounded);
+        context.replace('/item/${copy.id}');
       case 'archive':
-        await ctrl.setArchived([item.id], !item.archived);
+        final archive = !item.archived;
+        await ctrl.setArchived([item.id], archive);
+        if (!mounted) return;
+        showActionSnack(
+          context,
+          archive ? 'Archived' : 'Unarchived',
+          icon: archive ? Icons.archive_outlined : Icons.unarchive_outlined,
+          actionLabel: 'Undo',
+          onAction: () => ctrl.setArchived([item.id], !archive),
+        );
       case 'trash':
         await ctrl.moveToTrash([item.id]);
-        if (mounted) context.pop();
+        if (!mounted) return;
+        showActionSnack(
+          context,
+          'Moved to Trash',
+          icon: Icons.delete_outline_rounded,
+          actionLabel: 'Undo',
+          onAction: () => ctrl.restore([item.id]),
+        );
+        context.pop();
       case 'restore':
         await ctrl.restore([item.id]);
+        if (!mounted) return;
+        showActionSnack(
+          context,
+          'Restored from Trash',
+          icon: Icons.restore_rounded,
+          actionLabel: 'Undo',
+          onAction: () => ctrl.moveToTrash([item.id]),
+        );
       case 'delete':
         final ok = await confirmDialog(
           context,
@@ -329,7 +377,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
         );
         if (!ok) return;
         await ctrl.deleteForever([item.id], deleteAttachments: ref.read(attachmentServiceProvider).deleteAllFor);
-        if (mounted) context.pop();
+        if (!mounted) return;
+        showActionSnack(context, 'Deleted permanently', icon: Icons.delete_forever_outlined);
+        context.pop();
     }
   }
 

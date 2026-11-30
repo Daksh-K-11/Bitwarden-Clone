@@ -149,6 +149,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       _removedAttachments.clear();
       if (mounted) setState(() => _dirty = false);
       if (!mounted) return;
+      showActionSnack(context, _isNew ? 'Saved to your vault' : 'Changes saved', icon: Icons.lock_outline_rounded);
       if (_isNew) {
         context.pushReplacement('/item/${saved.id}');
       } else {

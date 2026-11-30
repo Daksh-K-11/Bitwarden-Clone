@@ -2,8 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/vault/presentation/vault_screen.dart' show vaultBackHandler;
+import 'common_widgets.dart';
 import 'ui/backdrops.dart';
-import 'ui/tokens.dart';
 
 class _Dest {
   const _Dest(this.icon, this.selectedIcon, this.label);
@@ -25,6 +26,21 @@ class HomeShell extends StatelessWidget {
     _Dest(Icons.settings_outlined, Icons.settings, 'Settings'),
   ];
 
+  /// Back: other tab -> Vault; vault with selection/filter -> clear it;
+  /// otherwise double-press to exit.
+  bool _onBack() {
+    if (shell.currentIndex != 0) {
+      _go(0);
+      return true;
+    }
+    final handler = vaultBackHandler.value;
+    if (handler != null) {
+      handler();
+      return true;
+    }
+    return false;
+  }
+
   void _go(int i) {
     if (i != shell.currentIndex) HapticFeedback.selectionClick();
     shell.goBranch(i, initialLocation: i == shell.currentIndex);
@@ -35,43 +51,49 @@ class HomeShell extends StatelessWidget {
     final c = context.c;
     final wide = MediaQuery.sizeOf(context).width >= 840;
     if (wide) {
-      return Scaffold(
-        body: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: shell.currentIndex,
-              onDestinationSelected: _go,
-              labelType: NavigationRailLabelType.all,
-              leading: const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: VaultEmblem(size: 36)),
-              destinations: [
-                for (final d in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
-                    label: Text(d.label),
-                  ),
-              ],
-            ),
-            VerticalDivider(width: 1, color: c.hairline),
-            Expanded(child: shell),
-          ],
+      return DoubleBackToExit(
+        onBack: _onBack,
+        child: Scaffold(
+          body: Row(
+            children: [
+              NavigationRail(
+                selectedIndex: shell.currentIndex,
+                onDestinationSelected: _go,
+                labelType: NavigationRailLabelType.all,
+                leading: const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: VaultEmblem(size: 36)),
+                destinations: [
+                  for (final d in _destinations)
+                    NavigationRailDestination(
+                      icon: Icon(d.icon),
+                      selectedIcon: Icon(d.selectedIcon),
+                      label: Text(d.label),
+                    ),
+                ],
+              ),
+              VerticalDivider(width: 1, color: c.hairline),
+              Expanded(child: shell),
+            ],
+          ),
         ),
       );
     }
-    return Scaffold(
-      // Tabs scroll; keep their content out from under the status bar.
-      body: SafeArea(bottom: false, child: shell),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: c.hairline)),
-        ),
-        child: NavigationBar(
-          selectedIndex: shell.currentIndex,
-          onDestinationSelected: _go,
-          destinations: [
-            for (final d in _destinations)
-              NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
-          ],
+    return DoubleBackToExit(
+      onBack: _onBack,
+      child: Scaffold(
+        // Tabs scroll; keep their content out from under the status bar.
+        body: SafeArea(bottom: false, child: shell),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: c.hairline)),
+          ),
+          child: NavigationBar(
+            selectedIndex: shell.currentIndex,
+            onDestinationSelected: _go,
+            destinations: [
+              for (final d in _destinations)
+                NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
+            ],
+          ),
         ),
       ),
     );

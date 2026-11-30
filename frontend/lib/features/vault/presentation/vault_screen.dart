@@ -35,6 +35,10 @@ final filteredItemsProvider = Provider((ref) {
   );
 });
 
+/// Set by [VaultScreen] while back should be consumed (selection mode, or a
+/// filter / search is active); read by the shell's back handler.
+final vaultBackHandler = ValueNotifier<VoidCallback?>(null);
+
 class VaultScreen extends ConsumerStatefulWidget {
   const VaultScreen({super.key});
   @override
@@ -47,6 +51,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
 
   @override
   void dispose() {
+    vaultBackHandler.value = null;
     _search.dispose();
     super.dispose();
   }
@@ -82,6 +87,15 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     final c = context.c;
     final home = filter.section == VaultSection.all && filter.query.isEmpty && !filter.hasRefinements;
     final total = vault.items.values.where((i) => !i.isTrashed && !i.archived).length;
+    vaultBackHandler.value = selecting
+        ? () => setState(_selected.clear)
+        : home
+        ? null
+        : () {
+            _search.clear();
+            ref.read(vaultFilterProvider.notifier).set(const VaultFilter());
+            setState(() {});
+          };
 
     return Scaffold(
       drawer: const VaultDrawer(),
@@ -110,7 +124,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                           key: const ValueKey('sel'),
                           count: _selected.length,
                           onClose: () => setState(_selected.clear),
-                          actions: _selectionActions(inTrash),
+                          actions: _selectionActions(inTrash, inArchive: filter.section == VaultSection.archive),
                         )
                       : Padding(
                           key: const ValueKey('head'),
@@ -241,6 +255,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       ? 'Trash is empty'
                       : vault.items.isEmpty
                       ? 'Your vault is ready'
+                      : filter.section == VaultSection.archive
+                      ? 'Archive is empty'
                       : 'Nothing here',
                   message: filter.query.isNotEmpty
                       ? 'Try a different word.'
@@ -248,6 +264,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
                       ? null
                       : vault.items.isEmpty
                       ? 'Add your first login, card or note.'
+                      : filter.section == VaultSection.archive
+                      ? 'Archived items are kept but hidden from your vault and search.'
                       : 'No items match this view.',
                 ),
               )
@@ -289,7 +307,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
     );
   }
 
-  List<Widget> _selectionActions(bool inTrash) {
+  static String _n(int n) => n == 1 ? '1 item' : '$n items';
+
+  List<Widget> _selectionActions(bool inTrash, {bool inArchive = false}) {
     final vault = ref.read(vaultProvider.notifier);
     final ids = _selected.toList();
     void done() => setState(_selected.clear);
@@ -297,19 +317,27 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
       return [
         IconButton(
           tooltip: 'Restore',
-          icon: const Icon(Icons.restore_from_trash_rounded),
+          icon: const Icon(Icons.restore_from_trash_outlined),
           onPressed: () async {
             await vault.restore(ids);
             done();
+            if (!mounted) return;
+            showActionSnack(
+              context,
+              '${_n(ids.length)} restored',
+              icon: Icons.restore_rounded,
+              actionLabel: 'Undo',
+              onAction: () => vault.moveToTrash(ids),
+            );
           },
         ),
         IconButton(
           tooltip: 'Delete permanently',
-          icon: const Icon(Icons.delete_forever_rounded),
+          icon: const Icon(Icons.delete_forever_outlined),
           onPressed: () async {
             final ok = await confirmDialog(
               context,
-              title: 'Delete ${ids.length} item(s) permanently?',
+              title: 'Delete ${_n(ids.length)} permanently?',
               message: 'This cannot be undone.',
               confirm: 'Delete',
               destructive: true,
@@ -317,6 +345,9 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             if (!ok) return;
             await vault.deleteForever(ids, deleteAttachments: ref.read(attachmentServiceProvider).deleteAllFor);
             done();
+            if (mounted) {
+              showActionSnack(context, '${_n(ids.length)} deleted permanently', icon: Icons.delete_forever_outlined);
+            }
           },
         ),
       ];
@@ -328,24 +359,76 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
         onPressed: () async {
           final target = await pickFolder(context, ref);
           if (target == null) return;
+          final state = ref.read(vaultProvider);
+          final before = {for (final id in ids) id: state.items[id]?.folderId};
           await vault.moveToFolder(ids, target.isEmpty ? null : target);
           done();
+          if (!mounted) return;
+          final name = target.isEmpty ? 'No folder' : (state.folders[target]?.name ?? 'folder');
+          showActionSnack(
+            context,
+            '${_n(ids.length)} moved to $name',
+            icon: Icons.drive_file_move_outline,
+            actionLabel: 'Undo',
+            onAction: () async {
+              // Put each item back where it was.
+              final groups = <String?, List<String>>{};
+              before.forEach((id, f) => (groups[f] ??= []).add(id));
+              for (final e in groups.entries) {
+                await vault.moveToFolder(e.value, e.key);
+              }
+            },
+          );
         },
       ),
-      IconButton(
-        tooltip: 'Archive',
-        icon: const Icon(Icons.archive_outlined),
-        onPressed: () async {
-          await vault.setArchived(ids, true);
-          done();
-        },
-      ),
+      if (inArchive)
+        IconButton(
+          tooltip: 'Unarchive',
+          icon: const Icon(Icons.unarchive_outlined),
+          onPressed: () async {
+            await vault.setArchived(ids, false);
+            done();
+            if (!mounted) return;
+            showActionSnack(
+              context,
+              '${_n(ids.length)} unarchived',
+              icon: Icons.unarchive_outlined,
+              actionLabel: 'Undo',
+              onAction: () => vault.setArchived(ids, true),
+            );
+          },
+        )
+      else
+        IconButton(
+          tooltip: 'Archive',
+          icon: const Icon(Icons.archive_outlined),
+          onPressed: () async {
+            await vault.setArchived(ids, true);
+            done();
+            if (!mounted) return;
+            showActionSnack(
+              context,
+              '${_n(ids.length)} archived',
+              icon: Icons.archive_outlined,
+              actionLabel: 'Undo',
+              onAction: () => vault.setArchived(ids, false),
+            );
+          },
+        ),
       IconButton(
         tooltip: 'Move to trash',
         icon: const Icon(Icons.delete_outline_rounded),
         onPressed: () async {
           await vault.moveToTrash(ids);
           done();
+          if (!mounted) return;
+          showActionSnack(
+            context,
+            '${_n(ids.length)} moved to Trash',
+            icon: Icons.delete_outline_rounded,
+            actionLabel: 'Undo',
+            onAction: () => vault.restore(ids),
+          );
         },
       ),
     ];
@@ -365,6 +448,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
       await ref
           .read(vaultProvider.notifier)
           .emptyTrash(deleteAttachments: ref.read(attachmentServiceProvider).deleteAllFor);
+      if (mounted) showActionSnack(context, 'Trash emptied', icon: Icons.delete_sweep_outlined);
     } catch (e) {
       if (mounted) showError(context, e);
     }

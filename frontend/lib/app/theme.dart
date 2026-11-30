@@ -253,10 +253,14 @@ abstract final class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        // Inverse surface; the action uses the *other* theme's accent so it
+        // keeps contrast against it.
         backgroundColor: c.text,
+        actionTextColor: dark ? AppColors.light.accent : AppColors.dark.accent,
         contentTextStyle: text.bodyMedium?.copyWith(color: c.canvas, fontWeight: FontWeight.w500),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
-        elevation: 0,
+        insetPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        elevation: 2,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: c.surface1,

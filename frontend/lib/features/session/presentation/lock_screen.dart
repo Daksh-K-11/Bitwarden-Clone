@@ -133,131 +133,136 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     final user = ref.watch(cloudUserProvider).value;
     final bio = session.options.biometric;
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: ScreenBackground(
-        child: SafeArea(
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 260),
-            opacity: _leaving ? 0.0 : 1.0,
-            curve: Curves.easeIn,
-            child: LayoutBuilder(
-              builder: (context, box) => SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: Space.xl),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 400),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const SizedBox(height: Space.xl),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Center(
-                                child: VaultEmblem(size: 64, busy: _busy && !_opening, open: _opening),
-                              ),
-                              const SizedBox(height: Space.lg),
-                              Text('Unlock Citadel', textAlign: TextAlign.center, style: context.t.headlineSmall),
-                              const SizedBox(height: Space.xs + 2),
-                              Text(
-                                user?.email ?? 'Vault on this device',
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.t.bodyMedium?.copyWith(color: c.textMuted),
-                              ),
-                              if (session.reason != null) ...[
+    return DoubleBackToExit(
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        body: ScreenBackground(
+          child: SafeArea(
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 260),
+              opacity: _leaving ? 0.0 : 1.0,
+              curve: Curves.easeIn,
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.xl),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 400),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const SizedBox(height: Space.xl),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Center(
+                                  child: VaultEmblem(size: 64, busy: _busy && !_opening, open: _opening),
+                                ),
                                 const SizedBox(height: Space.lg),
-                                InfoBanner(icon: Icons.info_outline_rounded, color: c.warn, text: session.reason!),
-                              ],
-                              const SizedBox(height: Space.xl + 4),
-                              TextField(
-                                    controller: _ctrl,
-                                    focusNode: _focus,
-                                    autofocus: !bio,
-                                    obscureText: _obscure,
-                                    enableSuggestions: false,
-                                    autocorrect: false,
-                                    textInputAction: TextInputAction.go,
-                                    keyboardType: _pinMode ? TextInputType.number : TextInputType.visiblePassword,
-                                    style: context.t.bodyLarge,
-                                    onSubmitted: (_) => _submit(),
-                                    decoration: InputDecoration(
-                                      hintText: _pinMode ? 'PIN' : 'Master password',
-                                      errorText: _error,
-                                      errorMaxLines: 3,
-                                      prefixIcon: Icon(_pinMode ? Icons.dialpad_rounded : Icons.key_outlined, size: 20),
-                                      suffixIcon: IconButton(
-                                        tooltip: _obscure ? 'Show' : 'Hide',
-                                        icon: Icon(
-                                          _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                                Text('Unlock Citadel', textAlign: TextAlign.center, style: context.t.headlineSmall),
+                                const SizedBox(height: Space.xs + 2),
+                                Text(
+                                  user?.email ?? 'Vault on this device',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.t.bodyMedium?.copyWith(color: c.textMuted),
+                                ),
+                                if (session.reason != null) ...[
+                                  const SizedBox(height: Space.lg),
+                                  InfoBanner(icon: Icons.info_outline_rounded, color: c.warn, text: session.reason!),
+                                ],
+                                const SizedBox(height: Space.xl + 4),
+                                TextField(
+                                      controller: _ctrl,
+                                      focusNode: _focus,
+                                      autofocus: !bio,
+                                      obscureText: _obscure,
+                                      enableSuggestions: false,
+                                      autocorrect: false,
+                                      textInputAction: TextInputAction.go,
+                                      keyboardType: _pinMode ? TextInputType.number : TextInputType.visiblePassword,
+                                      style: context.t.bodyLarge,
+                                      onSubmitted: (_) => _submit(),
+                                      decoration: InputDecoration(
+                                        hintText: _pinMode ? 'PIN' : 'Master password',
+                                        errorText: _error,
+                                        errorMaxLines: 3,
+                                        prefixIcon: Icon(
+                                          _pinMode ? Icons.dialpad_rounded : Icons.key_outlined,
                                           size: 20,
                                         ),
-                                        onPressed: () => setState(() => _obscure = !_obscure),
+                                        suffixIcon: IconButton(
+                                          tooltip: _obscure ? 'Show' : 'Hide',
+                                          icon: Icon(
+                                            _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                                            size: 20,
+                                          ),
+                                          onPressed: () => setState(() => _obscure = !_obscure),
+                                        ),
                                       ),
-                                    ),
-                                  )
-                                  .animate(key: ValueKey(_errorTick), autoPlay: _errorTick > 0)
-                                  .shake(hz: 6, offset: const Offset(6, 0), duration: 360.ms),
-                              const SizedBox(height: Space.md),
-                              PrimaryButton(
-                                label: _pinMode ? 'Unlock with PIN' : 'Unlock',
-                                busy: _busy,
-                                onPressed: _submit,
-                              ),
-                              if (bio) ...[
+                                    )
+                                    .animate(key: ValueKey(_errorTick), autoPlay: _errorTick > 0)
+                                    .shake(hz: 6, offset: const Offset(6, 0), duration: 360.ms),
                                 const SizedBox(height: Space.md),
-                                OutlinedButton.icon(
-                                  onPressed: _busy ? null : _biometric,
-                                  icon: Icon(Icons.fingerprint_rounded, color: c.accent),
-                                  label: Text(
-                                    session.options.biometricWithDeviceCredential
-                                        ? 'Use fingerprint or device PIN'
-                                        : 'Use fingerprint',
-                                  ),
+                                PrimaryButton(
+                                  label: _pinMode ? 'Unlock with PIN' : 'Unlock',
+                                  busy: _busy,
+                                  onPressed: _submit,
                                 ),
-                              ],
-                            ],
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: Space.xl, bottom: Space.sm),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (session.options.pin) ...[
-                                  TextButton(
-                                    onPressed: () => setState(() {
-                                      _pinMode = !_pinMode;
-                                      _error = null;
-                                      _ctrl.clear();
-                                    }),
-                                    child: Text(_pinMode ? 'Use master password' : 'Use PIN'),
+                                if (bio) ...[
+                                  const SizedBox(height: Space.md),
+                                  OutlinedButton.icon(
+                                    onPressed: _busy ? null : _biometric,
+                                    icon: Icon(Icons.fingerprint_rounded, color: c.accent),
+                                    label: Text(
+                                      session.options.biometricWithDeviceCredential
+                                          ? 'Use fingerprint or device PIN'
+                                          : 'Use fingerprint',
+                                    ),
                                   ),
-                                  Text('·', style: context.t.bodyMedium?.copyWith(color: c.textFaint)),
                                 ],
-                                TextButton(
-                                  style: TextButton.styleFrom(foregroundColor: c.textMuted),
-                                  onPressed: () async {
-                                    final ok = await confirmDialog(
-                                      context,
-                                      title: user == null ? 'Remove vault from this device?' : 'Log out?',
-                                      message: user == null
-                                          ? 'Deletes this vault. Without a backup it is gone.'
-                                          : 'Removes vault data from this device. Unsynced changes are lost.',
-                                      confirm: user == null ? 'Delete vault' : 'Log out',
-                                      destructive: true,
-                                    );
-                                    if (ok) await ref.read(accountServiceProvider).logout();
-                                  },
-                                  child: Text(user == null ? 'Remove vault' : 'Log out'),
-                                ),
                               ],
                             ),
-                          ),
-                        ],
+                            Padding(
+                              padding: const EdgeInsets.only(top: Space.xl, bottom: Space.sm),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (session.options.pin) ...[
+                                    TextButton(
+                                      onPressed: () => setState(() {
+                                        _pinMode = !_pinMode;
+                                        _error = null;
+                                        _ctrl.clear();
+                                      }),
+                                      child: Text(_pinMode ? 'Use master password' : 'Use PIN'),
+                                    ),
+                                    Text('·', style: context.t.bodyMedium?.copyWith(color: c.textFaint)),
+                                  ],
+                                  TextButton(
+                                    style: TextButton.styleFrom(foregroundColor: c.textMuted),
+                                    onPressed: () async {
+                                      final ok = await confirmDialog(
+                                        context,
+                                        title: user == null ? 'Remove vault from this device?' : 'Log out?',
+                                        message: user == null
+                                            ? 'Deletes this vault. Without a backup it is gone.'
+                                            : 'Removes vault data from this device. Unsynced changes are lost.',
+                                        confirm: user == null ? 'Delete vault' : 'Log out',
+                                        destructive: true,
+                                      );
+                                      if (ok) await ref.read(accountServiceProvider).logout();
+                                    },
+                                    child: Text(user == null ? 'Remove vault' : 'Log out'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

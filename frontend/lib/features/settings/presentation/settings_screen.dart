@@ -150,6 +150,7 @@ class SettingsScreen extends ConsumerWidget {
           SettingsSwitch(
             icon: Icons.phonelink_lock_rounded,
             title: 'Lock when leaving the app',
+            subtitle: 'Ask to unlock every time you return',
             value: st.lockOnBackground,
             onChanged: (v) => set((s) => s.copyWith(lockOnBackground: v)),
           ),
