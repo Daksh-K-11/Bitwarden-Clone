@@ -91,6 +91,9 @@ crash stack traces); never upload it publicly.
   the app. Publish one (e.g. a form that sends the deletion code flow).
 - **Data safety form** (suggested answers):
   - Collected: *Email address* (account management, required).
+  - Collected: *Device or other IDs* - a one-way hash of the OS install id
+    combined with the account id, used only to merge duplicate registrations
+    of the same phone in the device list (app functionality, required).
   - *App activity / user content*: stored only end-to-end encrypted; you
     cannot read it. Declare "Files and docs / Other user content" as
     collected, encrypted, for app functionality.

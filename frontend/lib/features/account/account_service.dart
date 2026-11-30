@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/cloud/cloud_interfaces.dart';
 import '../../core/crypto/kdf_params.dart';
 import '../../core/crypto/key_hierarchy.dart';
 import '../../core/db/database.dart';

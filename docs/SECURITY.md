@@ -194,6 +194,25 @@ logged or persisted.
 * Each device has an Ed25519 identity and an X25519 key (secret halves in secure
   storage); the device record includes a self-signature proving key possession.
 
+### One entry per physical device
+
+A device id lives in this device's secure storage, so a reinstall, sign-out,
+account restore or "start fresh" creates a new one. To keep the device list
+honest:
+
+* each registration carries `hwTag` = SHA-256("citadel-device-tag:v1" | uid |
+  OS install id) - the raw OS id never leaves the device and the hash matches
+  only within one account;
+* on registering (and once per app start), the device revokes its own older
+  registrations with the same tag - their keys were wiped and can never be used
+  again;
+* signing out marks the device revoked first (best effort);
+* identity creation is single-flight, so concurrent first calls cannot mint two
+  ids;
+* revoked / signed-out entries are collapsed under "Signed out" in the UI.
+
+The rules allow `hwTag` to be added once and never changed.
+
 ### Limits of revocation (important)
 
 Revoking a device marks it revoked; the rules then refuse its record writes, and
