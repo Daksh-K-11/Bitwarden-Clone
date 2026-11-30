@@ -10,22 +10,63 @@ Object keys are always derived server-side: users/{firebase uid}/{kind}/{uuid}
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+from contextlib import asynccontextmanager
 from enum import Enum
 from functools import lru_cache
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .auth import CurrentUser, current_user
+from .account_deletion import DeletionService, FirestoreDeletionStore
+from .auth import CurrentUser, active_user, current_user, ensure_firebase, rate_limiter
 from .config import Settings, get_settings
+from .email_otp import (
+    ConsoleMailer,
+    FirebaseIdentity,
+    FirestoreOtpStore,
+    OtpService,
+    SmtpMailer,
+    make_pepper,
+    normalize_email,
+)
 from .storage import ObjectStore, R2Store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("citadel.api")
 
-app = FastAPI(title="Citadel storage broker", version="1.0.0", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings = get_settings()
+    task = asyncio.create_task(_jobs_loop(settings)) if settings.jobs_enabled else None
+    yield
+    if task:
+        task.cancel()
+
+
+async def _jobs_loop(settings: Settings) -> None:
+    """Reminder emails and permanent purges for accounts pending deletion."""
+    while True:
+        try:
+            result = await run_in_threadpool(_deletion_service(id(settings)).run_due)
+            if any(result.values()):
+                log.info("deletion jobs: %s", result)
+        except Exception as exc:  # noqa: BLE001
+            log.error("deletion jobs failed: %s", type(exc).__name__)
+        await asyncio.sleep(settings.jobs_interval_seconds)
+
+
+app = FastAPI(
+    title="Citadel storage broker",
+    version="1.1.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifespan,
+)
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -45,6 +86,10 @@ def get_store(settings: Settings = Depends(get_settings)) -> ObjectStore:
     if not settings.r2_configured:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Object storage is not configured")
     return _r2(id(settings))
+
+
+def get_optional_store(settings: Settings = Depends(get_settings)) -> ObjectStore | None:
+    return _r2(id(settings)) if settings.r2_configured else None
 
 
 def object_key(uid: str, kind: ObjectKind, object_id: str) -> str:
@@ -67,8 +112,62 @@ class ObjectRequest(BaseModel):
     objectId: str
 
 
-class PurgeRequest(BaseModel):
-    confirm: bool
+class EmailStartRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class EmailVerifyRequest(BaseModel):
+    email: str = Field(max_length=254)
+    code: str = Field(max_length=12)
+
+
+class DeleteAccountRequest(BaseModel):
+    code: str = Field(max_length=12)
+
+
+@lru_cache
+def _otp_service(settings_id: int) -> OtpService:
+    settings = get_settings()
+    ensure_firebase(settings)
+    if settings.smtp_configured:
+        mailer = SmtpMailer(settings)
+    elif settings.env == "dev":
+        mailer = ConsoleMailer()
+    else:
+        raise RuntimeError("SMTP is not configured")
+    return OtpService(
+        settings=settings,
+        store=FirestoreOtpStore(),
+        mailer=mailer,
+        identity=FirebaseIdentity(),
+        pepper=make_pepper(settings),
+    )
+
+
+def get_otp(settings: Settings = Depends(get_settings)) -> OtpService:
+    return _otp_service(id(settings))
+
+
+@lru_cache
+def _deletion_service(settings_id: int) -> DeletionService:
+    settings = get_settings()
+    otp = _otp_service(settings_id)
+    store = _r2(settings_id) if settings.r2_configured else None
+    return DeletionService(
+        settings=settings,
+        store=FirestoreDeletionStore(),
+        identity=otp.identity,
+        mailer=otp.mailer,
+        purge_objects=(lambda uid: store.delete_prefix(f"users/{uid}/")) if store else None,
+    )
+
+
+def get_deletion(settings: Settings = Depends(get_settings)) -> DeletionService:
+    return _deletion_service(id(settings))
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 @app.get("/")
@@ -84,13 +183,13 @@ def healthz(settings: Settings = Depends(get_settings)):
 @app.post("/v1/storage/upload-url")
 def upload_url(
     req: UploadRequest,
-    user: CurrentUser = Depends(current_user),
+    user: CurrentUser = Depends(active_user),
     settings: Settings = Depends(get_settings),
     store: ObjectStore = Depends(get_store),
 ):
     limit = settings.max_attachment_bytes if req.kind is ObjectKind.attachment else settings.max_backup_bytes
     if req.size > limit:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Object too large")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Object too large")
     if not _SHA256.match(req.sha256):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "sha256 must be 64 lowercase hex chars")
     key = object_key(user.uid, req.kind, req.objectId)
@@ -102,7 +201,7 @@ def upload_url(
 @app.post("/v1/storage/download-url")
 def download_url(
     req: ObjectRequest,
-    user: CurrentUser = Depends(current_user),
+    user: CurrentUser = Depends(active_user),
     settings: Settings = Depends(get_settings),
     store: ObjectStore = Depends(get_store),
 ):
@@ -115,7 +214,7 @@ def download_url(
 @app.post("/v1/storage/delete")
 def delete_object(
     req: ObjectRequest,
-    user: CurrentUser = Depends(current_user),
+    user: CurrentUser = Depends(active_user),
     store: ObjectStore = Depends(get_store),
 ):
     store.delete(object_key(user.uid, req.kind, req.objectId))
@@ -123,15 +222,63 @@ def delete_object(
     return {"deleted": True}
 
 
-@app.post("/v1/account/purge-objects")
-def purge_objects(
-    req: PurgeRequest,
-    user: CurrentUser = Depends(current_user),
-    store: ObjectStore = Depends(get_store),
+
+# --------------------------------------------------------------- email sign-in
+
+
+@app.post("/v1/auth/email/start")
+async def email_start(req: EmailStartRequest, request: Request, otp: OtpService = Depends(get_otp)):
+    """Emails a 6-digit sign-in code. Same response for new and existing accounts."""
+    rate_limiter.check(f"ip-start:{_client_ip(request)}", 10)
+    return await run_in_threadpool(otp.start, req.email)
+
+
+@app.post("/v1/auth/email/verify")
+async def email_verify(
+    req: EmailVerifyRequest,
+    request: Request,
+    otp: OtpService = Depends(get_otp),
+    deletion: DeletionService = Depends(get_deletion),
 ):
-    """Deletes every object of the calling user (account deletion)."""
-    if not req.confirm:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Confirmation required")
-    count = store.delete_prefix(f"users/{user.uid}/")
-    log.info("purge uid=%s objects=%d", user.uid, count)
-    return {"deleted": count}
+    """Exchanges a valid code for a Firebase custom token (creates the account if new)."""
+    rate_limiter.check(f"ip-verify:{_client_ip(request)}", 30)
+    uid = await run_in_threadpool(otp.verify, req.email, req.code)
+    token = await run_in_threadpool(otp.identity.custom_token, uid)
+    pending = await run_in_threadpool(deletion.status, uid)
+    log.info("email sign-in uid=%s pendingDeletion=%s", uid, bool(pending))
+    # If the account is scheduled for deletion the app asks: restore or start fresh.
+    return {"customToken": token, "pendingDeletion": pending}
+
+
+@app.post("/v1/account/delete")
+async def delete_account(
+    req: DeleteAccountRequest,
+    user: CurrentUser = Depends(current_user),
+    otp: OtpService = Depends(get_otp),
+    deletion: DeletionService = Depends(get_deletion),
+):
+    """Schedules the account for deletion (30-day grace). Requires a valid
+    session *and* a fresh email code. Data is locked immediately and every
+    device is signed out; it is erased permanently when the grace period ends."""
+    if not user.email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Account has no email")
+    uid = await run_in_threadpool(otp.verify, normalize_email(user.email), req.code)
+    if uid != user.uid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Code does not belong to this account")
+    await run_in_threadpool(deletion.schedule, user.uid, normalize_email(user.email))
+    return {"scheduled": True, **(await run_in_threadpool(deletion.status, user.uid))}
+
+
+@app.post("/v1/account/restore")
+async def restore_account(user: CurrentUser = Depends(current_user), deletion: DeletionService = Depends(get_deletion)):
+    """Cancels a scheduled deletion; all data comes back untouched."""
+    await run_in_threadpool(deletion.restore, user.uid)
+    return {"restored": True}
+
+
+@app.post("/v1/account/start-fresh")
+async def start_fresh(user: CurrentUser = Depends(current_user), deletion: DeletionService = Depends(get_deletion)):
+    """Permanently erases the previous (scheduled-for-deletion) data now and
+    continues with an empty account on the same email."""
+    await run_in_threadpool(deletion.start_fresh, user.uid)
+    return {"purged": True}

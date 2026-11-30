@@ -105,6 +105,13 @@ class AccountService {
 
   // ------------------------------------------------------- password & keys
 
+  /// Proves knowledge of the master password by unwrapping the vault key
+  /// (Argon2id; not biometrics or PIN). Throws [DecryptionFailedException].
+  Future<void> verifyMasterPassword(String password) async {
+    final s = _unlocked;
+    (await ref.read(keyHierarchyProvider).unlock(s.material, password)).dispose();
+  }
+
   /// Re-wraps the VEK under a new master password: no item re-encryption.
   Future<void> changeMasterPassword(String current, String next) async {
     final s = _unlocked;
@@ -169,25 +176,29 @@ class AccountService {
     await _session.wipeLocal();
   }
 
-  /// Permanently deletes the cloud account and all server-side data:
-  /// R2 objects -> Firestore documents -> Firebase Auth user -> local data.
-  /// Local backups / exports the user saved elsewhere cannot be reached.
-  Future<void> deleteAccount({required String accountPassword}) async {
+  /// Emails a fresh code for confirming account deletion.
+  Future<void> requestDeletionCode() async {
     final auth = ref.read(authRepositoryProvider);
-    final user = auth.currentUser;
-    if (user == null) {
+    final email = auth.currentUser?.email;
+    if (email == null) throw const AccountException('Not signed in');
+    await auth.requestCode(email);
+  }
+
+  /// Schedules the cloud account for deletion. The broker verifies the fresh
+  /// email [code], locks the data, signs out every device and emails the user;
+  /// everything is erased permanently after 30 days unless restored by signing
+  /// in again. Local data on this device is wiped now. Returns the purge date.
+  /// Backups / exports the user saved elsewhere cannot be reached.
+  Future<DateTime?> deleteAccount({required String code}) async {
+    final auth = ref.read(authRepositoryProvider);
+    if (auth.currentUser == null) {
       await _session.wipeLocal();
-      return;
+      return null;
     }
-    await auth.reauthenticate(accountPassword);
-    final storage = ref.read(objectStorageProvider);
-    if (storage.available) {
-      await storage.deleteAll();
-    }
-    await ref.read(remoteVaultStoreProvider)?.deleteAllUserData(user.uid);
-    await auth.deleteUser();
+    final purgeAt = await auth.deleteAccount(code);
     await _session.wipeLocal();
-    Log.d('account', 'Account deleted');
+    Log.d('account', 'Account scheduled for deletion');
+    return purgeAt;
   }
 
   /// Resolves one sync conflict.

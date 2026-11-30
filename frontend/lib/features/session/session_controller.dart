@@ -100,29 +100,32 @@ class SessionController extends Notifier<SessionState> {
     state = SessionUnlocked(keys, material);
   }
 
-  Future<void> unlockWithPassword(String password) async {
+  Future<void> unlockWithPassword(String password, {Future<void> Function()? beforeCommit}) async {
     final s = state;
     if (s is! SessionLocked) return;
     final keys = await _unlock.unlockWithPassword(s.material, password);
+    await beforeCommit?.call();
     state = SessionUnlocked(keys, s.material);
   }
 
-  Future<void> unlockWithBiometric() async {
+  Future<void> unlockWithBiometric({Future<void> Function()? beforeCommit}) async {
     final s = state;
     if (s is! SessionLocked) return;
     try {
       final keys = await _unlock.unlockWithBiometric(s.material);
+      await beforeCommit?.call();
       state = SessionUnlocked(keys, s.material);
     } finally {
       if (state is SessionLocked) await refreshLocked();
     }
   }
 
-  Future<void> unlockWithPin(String pin) async {
+  Future<void> unlockWithPin(String pin, {Future<void> Function()? beforeCommit}) async {
     final s = state;
     if (s is! SessionLocked) return;
     try {
       final keys = await _unlock.unlockWithPin(s.material, pin);
+      await beforeCommit?.call();
       state = SessionUnlocked(keys, s.material);
     } on PinDisabledException {
       await refreshLocked(reason: 'PIN unlock was disabled after too many attempts.');

@@ -65,9 +65,35 @@ CSPRNG ────────────────────────�
   Biometric/PIN unlock is reset because those wrap the old VEK. Attachment
   *contents* keep their per-file keys (only the wrapping changes); if you
   believe file keys themselves leaked, re-upload those attachments.
-* Firebase account password ≠ master password. Firebase identifies the account;
-  the master password derives the key. Neither the master password, KEK nor
-  VEK is ever sent anywhere.
+* **One password.** There is no account password. Sign-in is passwordless:
+  the broker emails a one-time 6-digit code (HMAC-hashed at rest, 10-minute
+  expiry, single use, 5 attempts, resend cooldown and hourly cap, identical
+  responses for new and existing emails) and returns a Firebase custom token.
+  The email code proves *who you are*; the master password - never sent
+  anywhere - is what *decrypts* the vault. Neither the master password, KEK
+  nor VEK ever leaves the device.
+
+### If someone gets into your email
+
+They can sign in to your account but see only ciphertext: without the master
+password nothing can be decrypted, and AEAD + AAD binding means they cannot
+forge or move items undetected. What they *could* do is delete or overwrite the
+server copy (e.g. tombstone records) - which is why encrypted local backups
+exist and run daily. Deleting the account always requires a fresh email code.
+Protect the mailbox with 2-step verification.
+
+### Account deletion (30-day grace period)
+
+Deleting requires typing a confirmation word **and** a fresh email code. The
+account is then *scheduled*, not erased: a `pendingDeletion` custom claim makes
+the security rules lock all of its data, every device's session is revoked, and
+an email is sent immediately with a second reminder at day 15. Signing in again
+with the same email before day 30 offers **Restore my vault** (data intact) or
+**Start fresh** (old data erased immediately, same email continues). At day 30
+the broker's job (`run_due`, also runnable as `python -m app.jobs`) permanently
+deletes R2 objects, Firestore data and the auth user. Already-issued ID tokens
+remain valid for up to an hour after revocation (Firestore cannot check
+revocation), but only ciphertext is reachable during that window.
 
 ## 4. Record format and AAD
 

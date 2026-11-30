@@ -77,8 +77,19 @@ describe('access control', () => {
     await assertFails(getDoc(doc(db('mallory'), `users/${ALICE}/meta/keys`)));
     await assertFails(getDoc(doc(db('mallory'), `users/${ALICE}/devices/${DEV}`)));
   });
+  test('accounts pending deletion are locked out of their data', async () => {
+    const locked = env.authenticatedContext(ALICE, { email_verified: true, pendingDeletion: true }).firestore();
+    await assertFails(getDoc(doc(locked, `users/${ALICE}/records/${REC}`)));
+    await assertFails(setDoc(doc(locked, `users/${ALICE}/records/${REC}`), record(1)));
+    await assertFails(getDoc(doc(locked, `users/${ALICE}/meta/keys`)));
+  });
   test('unverified email is rejected', async () => {
     await assertFails(getDoc(doc(db(ALICE, false), `users/${ALICE}/records/${REC}`)));
+  });
+  test('server-only sign-in code store (_otp) is unreachable from clients', async () => {
+    await assertFails(getDoc(doc(db(ALICE), '_otp/somekey')));
+    await assertFails(setDoc(doc(db(ALICE), '_otp/somekey'), { hash: 'x' }));
+    await assertFails(getDoc(doc(db(null), '_otp/somekey')));
   });
   test('unknown collections are denied by default', async () => {
     await assertFails(setDoc(doc(db(ALICE), 'anything/else'), { a: 1 }));

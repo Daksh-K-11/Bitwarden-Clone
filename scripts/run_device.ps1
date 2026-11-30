@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Build & run Citadel on your phone. Prefers wireless debugging, falls back to USB.
-
+ 
 .EXAMPLE
   .\scripts\run_device.ps1                       # debug, auto-select device
   .\scripts\run_device.ps1 -Wireless 192.168.29.19:41099
@@ -18,7 +18,7 @@
 param(
   [string]$Wireless = $env:CITADEL_WIRELESS_DEVICE,
   [string]$Usb = 'RZCX10S32WJ',
-  [string]$ApiUrl = '',
+  [string]$ApiUrl = $env:CITADEL_API_URL,  # e.g. http://192.168.29.115:8000 (see run_backend.ps1)
   [switch]$Release,
   [switch]$Tests
 )

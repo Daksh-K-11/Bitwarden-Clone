@@ -64,7 +64,9 @@ class _SodiumRandom implements SecureRandomSource {
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final cfg = ref.watch(cloudConfigProvider);
-  return cfg.firebaseReady ? FirebaseAuthRepository(FirebaseAuth.instance) : const UnavailableAuthRepository();
+  return cfg.signInReady
+      ? FirebaseAuthRepository(FirebaseAuth.instance, apiBaseUrl: cfg.apiBaseUrl)
+      : const UnavailableAuthRepository();
 });
 
 final remoteVaultStoreProvider = Provider<RemoteVaultStore?>((ref) {

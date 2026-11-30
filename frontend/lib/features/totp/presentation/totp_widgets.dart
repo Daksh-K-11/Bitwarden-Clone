@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/common_widgets.dart';
+import '../../../app/ui/effects.dart';
 import '../domain/totp.dart';
 
-/// Ticks once per second while mounted. Codes are computed on demand and
+/// Rebuilds twice a second while mounted. Codes are computed on demand and
 /// never stored.
 class TotpTicker extends StatefulWidget {
   const TotpTicker({super.key, required this.builder});
@@ -22,7 +23,7 @@ class _TotpTickerState extends State<TotpTicker> {
   @override
   void initState() {
     super.initState();
-    _t = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _now = DateTime.now()));
+    _t = Timer.periodic(const Duration(milliseconds: 500), (_) => setState(() => _now = DateTime.now()));
   }
 
   @override
@@ -35,6 +36,7 @@ class _TotpTickerState extends State<TotpTicker> {
   Widget build(BuildContext context) => widget.builder(context, _now);
 }
 
+/// Countdown ring kept for API compatibility; now continuous.
 class CountdownRing extends StatelessWidget {
   const CountdownRing({super.key, required this.remaining, required this.period, this.size = 28});
   final int remaining;
@@ -42,22 +44,39 @@ class CountdownRing extends StatelessWidget {
   final double size;
 
   @override
+  Widget build(BuildContext context) => SmoothCountdown(period: period, size: size);
+}
+
+/// The code itself; slides to the next code when it rolls over.
+class AnimatedCode extends StatelessWidget {
+  const AnimatedCode({super.key, required this.code, required this.urgent, this.size = 30});
+  final String code;
+  final bool urgent;
+  final double size;
+
+  @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    final urgent = remaining <= 5;
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CircularProgressIndicator(
-            value: remaining / period,
-            strokeWidth: 3,
-            color: urgent ? s.error : s.primary,
-            backgroundColor: s.surfaceContainerHighest,
-          ),
-          Text('$remaining', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: urgent ? s.error : null)),
-        ],
+    final c = context.c;
+    return AnimatedSwitcher(
+      duration: Motion.slow,
+      switchInCurve: Motion.emphasized,
+      transitionBuilder: (w, a) => ClipRect(
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.6), end: Offset.zero).animate(a),
+          child: FadeTransition(opacity: a, child: w),
+        ),
+      ),
+      child: Text(
+        formatTotpCode(code),
+        key: ValueKey(code),
+        style: TextStyle(
+          fontFamily: 'JetBrainsMono',
+          fontSize: size,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 3,
+          color: urgent ? c.danger : c.text,
+          height: 1.1,
+        ),
       ),
     );
   }
@@ -74,26 +93,18 @@ class TotpCodeView extends ConsumerWidget {
     builder: (context, now) {
       final code = config.codeAt(now);
       final remaining = config.secondsRemaining(now);
-      final style = (compact ? Theme.of(context).textTheme.titleLarge : Theme.of(context).textTheme.headlineSmall)
-          ?.copyWith(
-            fontFamily: 'monospace',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            color: Theme.of(context).colorScheme.primary,
-          );
-      return InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => copySecret(context, ref, config.codeAt(DateTime.now()), 'Verification code'),
+      return Pressable(
+        onTap: () => copySecret(context, ref, config.codeAt(DateTime.now()), 'Code'),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(formatTotpCode(code), style: style),
-              const SizedBox(width: 12),
-              CountdownRing(remaining: remaining, period: config.period),
-              const SizedBox(width: 4),
-              const Icon(Icons.copy_rounded, size: 18),
+              AnimatedCode(code: code, urgent: remaining <= 5, size: compact ? 24 : 30),
+              const SizedBox(width: 14),
+              SmoothCountdown(period: config.period, size: compact ? 30 : 36),
+              const SizedBox(width: 6),
+              Icon(Icons.content_copy_rounded, size: 18, color: context.c.textMuted),
             ],
           ),
         ),

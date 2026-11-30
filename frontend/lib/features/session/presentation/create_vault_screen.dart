@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../app/ui/backdrops.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/common_widgets.dart';
@@ -59,109 +61,113 @@ class _CreateVaultScreenState extends ConsumerState<CreateVaultScreen> {
     final s = Theme.of(context).colorScheme;
     final preset = ref.watch(settingsProvider).kdfPreset;
     final cloudUser = ref.watch(cloudUserProvider).value;
+    final c = context.c;
     return Scaffold(
-      appBar: AppBar(title: const Text('Create master password')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppTheme.space5),
-          children: [
-            Text(
-              cloudUser == null
-                  ? 'Your master password encrypts this vault on this device.'
-                  : 'Your master password encrypts your vault before it is synced to ${cloudUser.email}.',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: AppTheme.space4),
-            TextField(
-              controller: _pw,
-              obscureText: _obscure,
-              enableSuggestions: false,
-              autocorrect: false,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'Master password',
-                suffixIcon: IconButton(
-                  icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                  onPressed: () => setState(() => _obscure = !_obscure),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(),
+      body: AuroraBackground(
+        intensity: 0.7,
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              Center(
+                child: VaultEmblem(size: 84, busy: _busy, icon: Icons.key_rounded),
+              ).enter(0),
+              Text('Create your master password', textAlign: TextAlign.center, style: context.t.headlineSmall).enter(1),
+              const SizedBox(height: 8),
+              Text(
+                cloudUser == null
+                    ? 'The one password you need to remember.'
+                    : 'Encrypts your vault for ${cloudUser.email}.',
+                textAlign: TextAlign.center,
+                style: context.t.bodyMedium?.copyWith(color: c.textMuted),
+              ).enter(2),
+              const SizedBox(height: 22),
+              const SizedBox(height: AppTheme.space4),
+              TextField(
+                controller: _pw,
+                obscureText: _obscure,
+                enableSuggestions: false,
+                autocorrect: false,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Master password',
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
                 ),
               ),
-            ),
-            StrengthMeter(password: _pw.text),
-            const SizedBox(height: AppTheme.space3),
-            TextField(
-              controller: _confirm,
-              obscureText: _obscure,
-              enableSuggestions: false,
-              autocorrect: false,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Confirm master password'),
-            ),
-            const SizedBox(height: AppTheme.space4),
-            Text(
-              'Tip: a passphrase of 5-6 random words (try the generator later) is both strong and memorable.',
-              style: TextStyle(color: s.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppTheme.space4),
-            Card(
-              color: s.errorContainer.withValues(alpha: 0.5),
-              child: Padding(
-                padding: const EdgeInsets.all(AppTheme.space4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.warning_amber_rounded, color: s.error),
-                        const SizedBox(width: AppTheme.space2),
-                        Text('There is no password recovery', style: Theme.of(context).textTheme.titleSmall),
-                      ],
-                    ),
-                    const SizedBox(height: AppTheme.space2),
-                    const Text(
-                      'Your vault is encrypted with a key derived from this password. It is never stored '
-                      'or sent anywhere, so nobody - not even the service operator - can reset it. '
-                      'If you forget it and have no unlocked device, your data is permanently lost. '
-                      'Keep a written copy somewhere physically safe.',
-                    ),
-                    CheckboxListTile(
-                      value: _ack,
-                      onChanged: (v) => setState(() => _ack = v ?? false),
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: const Text('I understand my master password cannot be recovered'),
-                    ),
-                  ],
+              StrengthMeter(password: _pw.text),
+              const SizedBox(height: AppTheme.space3),
+              TextField(
+                controller: _confirm,
+                obscureText: _obscure,
+                enableSuggestions: false,
+                autocorrect: false,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Confirm master password'),
+              ),
+              const SizedBox(height: AppTheme.space4),
+              Text('Tip: 5-6 random words make a strong passphrase.', style: TextStyle(color: s.onSurfaceVariant)),
+              const SizedBox(height: AppTheme.space4),
+              Panel(
+                color: c.danger.withValues(alpha: 0.10),
+                padding: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppTheme.space4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: s.error),
+                          const SizedBox(width: AppTheme.space2),
+                          Text('There is no password recovery', style: Theme.of(context).textTheme.titleSmall),
+                        ],
+                      ),
+                      const SizedBox(height: AppTheme.space2),
+                      const Text(
+                        'Nobody can reset it - not even us. Forget it and your data is lost. Write it down somewhere safe.',
+                      ),
+                      CheckboxListTile(
+                        value: _ack,
+                        onChanged: (v) => setState(() => _ack = v ?? false),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: const Text('I understand my master password cannot be recovered'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppTheme.space3),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.memory_rounded),
-              title: const Text('Key derivation strength'),
-              subtitle: Text(KdfParams.fromPreset(preset, ref.read(cryptoProvider).randomBytes(16)).describe()),
-              trailing: DropdownButton<KdfPreset>(
-                value: preset,
-                underline: const SizedBox.shrink(),
-                items: [for (final p in KdfPreset.values) DropdownMenuItem(value: p, child: Text(p.name))],
-                onChanged: (p) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(kdfPreset: p)),
+              const SizedBox(height: AppTheme.space3),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.memory_rounded),
+                title: const Text('Key derivation strength'),
+                subtitle: Text(KdfParams.fromPreset(preset, ref.read(cryptoProvider).randomBytes(16)).describe()),
+                trailing: DropdownButton<KdfPreset>(
+                  value: preset,
+                  underline: const SizedBox.shrink(),
+                  items: [for (final p in KdfPreset.values) DropdownMenuItem(value: p, child: Text(p.name))],
+                  onChanged: (p) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(kdfPreset: p)),
+                ),
               ),
-            ),
-            const SizedBox(height: AppTheme.space4),
-            FilledButton(
-              onPressed: _busy ? null : _create,
-              child: _busy
-                  ? const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                        SizedBox(width: 12),
-                        Text('Deriving keys...'),
-                      ],
-                    )
-                  : const Text('Create vault'),
-            ),
-          ],
+              const SizedBox(height: AppTheme.space4),
+              GradientButton(label: 'Create my vault', icon: Icons.lock_rounded, busy: _busy, onPressed: _create),
+              if (_busy) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Deriving your keys with Argon2id…',
+                  textAlign: TextAlign.center,
+                  style: context.t.bodySmall,
+                ).animate().fadeIn(),
+              ],
+            ],
+          ),
         ),
       ),
     );

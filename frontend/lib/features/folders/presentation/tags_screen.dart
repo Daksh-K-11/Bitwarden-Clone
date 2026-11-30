@@ -19,6 +19,7 @@ class TagsScreen extends ConsumerWidget {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
+          scrollable: true,
           title: Text(tag == null ? 'New tag' : 'Edit tag'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -56,7 +57,7 @@ class TagsScreen extends ConsumerWidget {
     if (r == true && name.text.trim().isNotEmpty) {
       await ref.read(vaultProvider.notifier).saveTag(id: tag?.id, name: name.text, color: color);
     }
-    name.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 500), name.dispose); // after dialog close animation
   }
 
   @override
@@ -95,8 +96,7 @@ class TagsScreen extends ConsumerWidget {
                           final ok = await confirmDialog(
                             context,
                             title: 'Delete tag "${t.name}"?',
-                            message:
-                                'The tag is removed from ${counts[t.id] ?? 0} item(s). The items themselves are kept.',
+                            message: 'Removed from ${counts[t.id] ?? 0} item(s). Items are kept.',
                             confirm: 'Delete',
                             destructive: true,
                           );

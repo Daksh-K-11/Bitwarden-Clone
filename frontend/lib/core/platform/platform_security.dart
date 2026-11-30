@@ -87,7 +87,7 @@ class PlatformSecurity {
 
   /// Creates a fresh Keystore key and encrypts [data] with it after the user
   /// authenticates. Returns (iv, ciphertext).
-  Future<(Uint8List, Uint8List)> biometricEncrypt(
+  Future<(Uint8List, Uint8List, String)> biometricEncrypt(
     Uint8List data, {
     required String title,
     String? subtitle,
@@ -100,7 +100,12 @@ class PlatformSecurity {
         'subtitle': ?subtitle,
         'allowDeviceCredential': allowDeviceCredential,
       });
-      return (map!['iv']! as Uint8List, map['ct']! as Uint8List);
+      // Channel buffers can be read-only views; copy into owned buffers.
+      return (
+        Uint8List.fromList(map!['iv']! as Uint8List),
+        Uint8List.fromList(map['ct']! as Uint8List),
+        map['alias']! as String,
+      );
     } on PlatformException catch (e) {
       throw _map(e);
     }
@@ -109,6 +114,7 @@ class PlatformSecurity {
   Future<Uint8List> biometricDecrypt(
     Uint8List iv,
     Uint8List cipherText, {
+    required String? alias,
     required String title,
     String? subtitle,
     bool allowDeviceCredential = false,
@@ -117,25 +123,29 @@ class PlatformSecurity {
       final out = await _channel.invokeMethod<Uint8List>('biometricDecrypt', {
         'iv': iv,
         'ct': cipherText,
+        'alias': ?alias,
         'title': title,
         'subtitle': ?subtitle,
         'allowDeviceCredential': allowDeviceCredential,
       });
-      return out!;
+      // Copy into an owned, writable buffer so the caller can zero it after use
+      // (platform-channel buffers may be unmodifiable views).
+      return Uint8List.fromList(out!);
     } on PlatformException catch (e) {
       throw _map(e);
     }
   }
 
-  Future<void> biometricDeleteKey() async {
+  /// Deletes one key, or every Citadel biometric key when [alias] is null.
+  Future<void> biometricDeleteKey({String? alias}) async {
     if (!isAndroid) return;
-    await _channel.invokeMethod('biometricDeleteKey');
+    await _channel.invokeMethod('biometricDeleteKey', {'alias': ?alias});
   }
 
   BiometricException _map(PlatformException e) => BiometricException(switch (e.code) {
     'cancelled' => BiometricErrorCode.cancelled,
     'lockout' => BiometricErrorCode.lockout,
-    'invalidated' => BiometricErrorCode.invalidated,
+    'invalidated' || 'crypto_failed' || 'no_cipher' => BiometricErrorCode.invalidated,
     'no_key' => BiometricErrorCode.noKey,
     _ => BiometricErrorCode.failed,
   }, e.message);

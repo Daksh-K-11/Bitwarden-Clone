@@ -75,7 +75,8 @@ class SecurityChannel(
                 "biometricEncrypt" -> biometricEncrypt(call, result)
                 "biometricDecrypt" -> biometricDecrypt(call, result)
                 "biometricDeleteKey" -> {
-                    deleteKey()
+                    val alias = call.argument<String>("alias")
+                    if (alias != null) deleteKey(alias) else deleteAllKeys()
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -176,18 +177,27 @@ class SecurityChannel(
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
-    private fun keyExists(): Boolean = keyStore().containsAlias(KEY_ALIAS)
+    private fun ourAliases(): List<String> =
+        keyStore().aliases().toList().filter { it.startsWith(KEY_PREFIX) || it == LEGACY_ALIAS }
 
-    private fun deleteKey() {
+    private fun keyExists(): Boolean = ourAliases().isNotEmpty()
+
+    private fun deleteKey(alias: String) {
         val ks = keyStore()
-        if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
+        if (ks.containsAlias(alias)) ks.deleteEntry(alias)
     }
 
-    private fun createKey(allowDeviceCredential: Boolean): SecretKey {
-        deleteKey()
+    private fun deleteAllKeys() = ourAliases().forEach(::deleteKey)
+
+    /**
+     * Each enrollment gets its own alias. The previous key is only deleted by
+     * Dart *after* the new wrapped blob has been persisted, so an interrupted
+     * enrollment can never leave a blob that no longer matches its key.
+     */
+    private fun createKey(alias: String, allowDeviceCredential: Boolean): SecretKey {
         fun build(strongBox: Boolean): KeyGenParameterSpec {
             val b = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -225,17 +235,18 @@ class SecurityChannel(
         }
     }
 
-    private fun loadKey(): SecretKey? = keyStore().getKey(KEY_ALIAS, null) as? SecretKey
+    private fun loadKey(alias: String): SecretKey? = keyStore().getKey(alias, null) as? SecretKey
 
     private fun biometricEncrypt(call: MethodCall, result: MethodChannel.Result) {
         val plain = call.argument<ByteArray>("data") ?: return result.error("bad_args", "data", null)
         val allowCred = call.argument<Boolean>("allowDeviceCredential") ?: false
-        val key = createKey(allowCred)
+        val alias = KEY_PREFIX + java.util.UUID.randomUUID().toString()
+        val key = createKey(alias, allowCred)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
-        prompt(call, cipher, allowCred, result) { c ->
+        prompt(call, cipher, allowCred, result, onFailure = { deleteKey(alias) }) { c ->
             val ct = c.doFinal(plain)
-            mapOf("iv" to c.iv, "ct" to ct)
+            mapOf("iv" to c.iv, "ct" to ct, "alias" to alias)
         }
     }
 
@@ -243,12 +254,13 @@ class SecurityChannel(
         val iv = call.argument<ByteArray>("iv") ?: return result.error("bad_args", "iv", null)
         val ct = call.argument<ByteArray>("ct") ?: return result.error("bad_args", "ct", null)
         val allowCred = call.argument<Boolean>("allowDeviceCredential") ?: false
-        val key = loadKey() ?: return result.error("no_key", "Biometric key missing", null)
+        val alias = call.argument<String>("alias") ?: LEGACY_ALIAS
+        val key = loadKey(alias) ?: return result.error("no_key", "Biometric key missing", null)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         try {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
         } catch (e: KeyPermanentlyInvalidatedException) {
-            deleteKey()
+            deleteKey(alias)
             return result.error("invalidated", "Biometric enrollment changed", null)
         }
         prompt(call, cipher, allowCred, result) { c -> c.doFinal(ct) }
@@ -259,6 +271,7 @@ class SecurityChannel(
         cipher: Cipher,
         allowDeviceCredential: Boolean,
         result: MethodChannel.Result,
+        onFailure: () -> Unit = {},
         onCipher: (Cipher) -> Any,
     ) {
         val title = call.argument<String>("title") ?: "Unlock vault"
@@ -279,9 +292,13 @@ class SecurityChannel(
                 replied = true
                 try {
                     val c = res.cryptoObject?.cipher
-                        ?: return result.error("no_cipher", "No crypto object", null)
+                    if (c == null) {
+                        onFailure()
+                        return result.error("no_cipher", "No crypto object", null)
+                    }
                     result.success(onCipher(c))
                 } catch (e: Exception) {
+                    onFailure()
                     result.error("crypto_failed", e.javaClass.simpleName, null)
                 }
             }
@@ -289,6 +306,7 @@ class SecurityChannel(
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 if (replied) return
                 replied = true
+                onFailure()
                 val code = when (errorCode) {
                     BiometricPrompt.ERROR_USER_CANCELED,
                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
@@ -309,7 +327,8 @@ class SecurityChannel(
     companion object {
         const val CHANNEL = "app.citadel.vault/security"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "citadel_biometric_vek_wrap_v1"
+        private const val LEGACY_ALIAS = "citadel_biometric_vek_wrap_v1"
+        private const val KEY_PREFIX = "citadel_bio_v2_"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/common_widgets.dart';
+import '../../../app/ui/effects.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../../settings/settings_controller.dart';
@@ -66,7 +67,6 @@ class SecurityScreen extends ConsumerWidget {
     final breaches = ref.watch(breachResultsProvider);
     final breachCtrl = ref.read(breachResultsProvider.notifier);
     final settings = ref.watch(settingsProvider);
-    final s = Theme.of(context).colorScheme;
     final items = ref.watch(vaultProvider.select((v) => v.items));
     final breached = [
       for (final e in (breaches ?? const <String, int>{}).entries)
@@ -74,148 +74,214 @@ class SecurityScreen extends ConsumerWidget {
     ];
 
     final score = report.score;
-    final scoreColor = score >= 80 ? Colors.green : (score >= 50 ? Colors.amber.shade700 : s.error);
+    final c = context.c;
+    final scoreColor = score >= 80 ? c.secure : (score >= 50 ? c.warn : c.danger);
+    final verdict = report.totalWithPassword == 0
+        ? 'Add some logins to see how healthy your passwords are.'
+        : score >= 80
+        ? 'Looking strong. Keep it that way.'
+        : score >= 50
+        ? 'A few passwords need attention.'
+        : 'Several passwords are at risk.';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Security')),
+      backgroundColor: Colors.transparent,
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: const EdgeInsets.only(bottom: 150),
+        physics: const BouncingScrollPhysics(),
         children: [
-          Padding(
-            padding: const EdgeInsets.all(AppTheme.space4),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppTheme.space5),
-                child: Row(
-                  children: [
-                    SizedBox.square(
-                      dimension: 84,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox.expand(
-                            child: CircularProgressIndicator(
-                              value: score / 100,
-                              strokeWidth: 8,
-                              color: scoreColor,
-                              backgroundColor: s.surfaceContainerHighest,
-                            ),
-                          ),
-                          Text(
-                            '$score',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppTheme.space5),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Password health', style: Theme.of(context).textTheme.titleMedium),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${report.totalWithPassword} passwords analysed on this device. Nothing is changed automatically.',
-                            style: TextStyle(color: s.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+              child: Text('Health', style: context.t.headlineLarge).enter(0),
             ),
           ),
-          _Metric(icon: Icons.gpp_bad_outlined, color: s.error, title: 'Weak passwords', items: report.weak),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+            child: Panel(
+              padding: const EdgeInsets.all(22),
+              gradient: LinearGradient(
+                colors: [
+                  scoreColor.withValues(alpha: context.isDark ? 0.20 : 0.12),
+                  c.surface1,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              child: Row(
+                children: [
+                  ScoreRing(value: score / 100, size: 108, stroke: 11, color: scoreColor),
+                  const SizedBox(width: 22),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Password health', style: context.t.titleMedium),
+                        const SizedBox(height: 6),
+                        Text(verdict, style: context.t.bodyMedium?.copyWith(color: c.text)),
+                        const SizedBox(height: 8),
+                        Text('${report.totalWithPassword} passwords checked on-device.', style: context.t.bodySmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ).enter(1),
+          ),
+          _Metric(icon: Icons.gpp_bad_outlined, color: c.danger, title: 'Weak passwords', items: report.weak).enter(2),
           _Metric(
             icon: Icons.copy_all_rounded,
-            color: Colors.deepOrange,
+            color: const Color(0xFFFF7A45),
             title: 'Reused passwords',
             items: report.reused.expand((g) => g).toList(),
             detail: report.reused.isEmpty
                 ? null
                 : '${report.reused.length} password(s) shared by ${report.reusedItemCount} items',
-          ),
+          ).enter(3),
           _Metric(
             icon: Icons.history_toggle_off_rounded,
-            color: Colors.amber.shade800,
+            color: c.warn,
             title: 'Not changed in over a year',
             items: report.old,
-          ),
+          ).enter(4),
           _Metric(
             icon: Icons.phonelink_lock_outlined,
-            color: s.tertiary,
+            color: c.accent2,
             title: 'Logins without 2FA codes',
             items: report.missingTotp,
-          ),
+          ).enter(5),
           const SectionHeader('Data breaches'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppTheme.space4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Checks your passwords against Have I Been Pwned using k-anonymity: each password is '
-                      'hashed (SHA-1) on this device and only the first 5 characters of the hash are sent. '
-                      'Your passwords and full hashes never leave the device.',
-                    ),
-                    const SizedBox(height: AppTheme.space3),
-                    if (!settings.breachCheckEnabled)
-                      FilledButton.tonal(
-                        onPressed: () =>
-                            ref.read(settingsProvider.notifier).update((x) => x.copyWith(breachCheckEnabled: true)),
-                        child: const Text('Enable breach checks'),
-                      )
-                    else if (breachCtrl.running)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LinearProgressIndicator(
-                            value: breachCtrl.total == 0 ? null : breachCtrl.done / breachCtrl.total,
-                          ),
-                          const SizedBox(height: 8),
-                          Text('Checked ${breachCtrl.done} of ${breachCtrl.total}'),
-                        ],
-                      )
-                    else
-                      FilledButton.icon(
-                        onPressed: () async {
-                          try {
-                            await breachCtrl.run();
-                          } catch (e) {
-                            if (context.mounted) showError(context, e);
-                          }
-                        },
-                        icon: const Icon(Icons.travel_explore_rounded),
-                        label: Text(breaches == null ? 'Check now' : 'Check again'),
+            child: Panel(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      IconBadge(
+                        Icons.travel_explore_rounded,
+                        color: breaches == null ? c.accent : (breached.isEmpty ? c.secure : c.danger),
+                        size: 40,
                       ),
-                    if (breaches != null && !breachCtrl.running) ...[
-                      const SizedBox(height: AppTheme.space3),
-                      Text(
-                        breached.isEmpty
-                            ? 'None of your passwords were found in known breaches.'
-                            : '${breached.length} password(s) found in breaches - change them.',
-                        style: TextStyle(color: breached.isEmpty ? Colors.green : s.error, fontWeight: FontWeight.w600),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Have I Been Pwned', style: context.t.titleSmall),
+                            const SizedBox(height: 2),
+                            Text(
+                              breachCtrl.running
+                                  ? 'Checked ${breachCtrl.done} of ${breachCtrl.total}'
+                                  : breaches == null
+                                  ? 'Passwords never leave this device.'
+                                  : breached.isEmpty
+                                  ? 'No breached passwords found.'
+                                  : '${breached.length} breached - change ${breached.length == 1 ? 'it' : 'them'}.',
+                              style: context.t.bodySmall?.copyWith(
+                                color: breaches != null && breached.isNotEmpty && !breachCtrl.running ? c.danger : null,
+                                fontWeight: breaches != null && !breachCtrl.running ? FontWeight.w600 : null,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (!settings.breachCheckEnabled)
+                    FilledButton.tonal(
+                      onPressed: () =>
+                          ref.read(settingsProvider.notifier).update((x) => x.copyWith(breachCheckEnabled: true)),
+                      child: const Text('Enable breach checks'),
+                    )
+                  else if (breachCtrl.running)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        minHeight: 6,
+                        value: breachCtrl.total == 0 ? null : breachCtrl.done / breachCtrl.total,
+                      ),
+                    )
+                  else
+                    FilledButton.icon(
+                      onPressed: () async {
+                        try {
+                          await breachCtrl.run();
+                        } catch (e) {
+                          if (context.mounted) showError(context, e);
+                        }
+                      },
+                      icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                      label: Text(breaches == null ? 'Check now' : 'Check again'),
+                    ),
+                  if (breached.isNotEmpty && !breachCtrl.running) ...[
+                    const SizedBox(height: 12),
+                    Divider(height: 1, color: c.hairline),
+                    for (final (item, count) in breached) _BreachRow(item: item, count: count),
                   ],
-                ),
+                ],
               ),
             ),
           ),
-          for (final (item, count) in breached)
-            ItemTile(
-              item: item,
-              trailing: Text(
-                'Seen ${count}x',
-                style: TextStyle(color: s.error, fontWeight: FontWeight.w600),
+        ],
+      ),
+    );
+  }
+}
+
+class _BreachRow extends StatelessWidget {
+  const _BreachRow({required this.item, required this.count});
+  final VaultItem item;
+  final int count;
+
+  String get _seen => count >= 1000000
+      ? '${(count / 1000000).toStringAsFixed(1)}M'
+      : count >= 1000
+      ? '${(count / 1000).toStringAsFixed(count >= 10000 ? 0 : 1)}K'
+      : '$count';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final sub = itemSubtitle(item);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => context.push('/item/${item.id}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.name, style: context.t.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (sub.isNotEmpty)
+                    Text(sub, style: context.t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
               ),
             ),
-        ],
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: c.danger.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(
+                'Seen $_seen×',
+                style: context.t.labelSmall?.copyWith(color: c.danger, fontWeight: FontWeight.w700),
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: c.textFaint, size: 20),
+          ],
+        ),
       ),
     );
   }
@@ -232,24 +298,30 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4, vertical: 4),
-    child: Card(
-      clipBehavior: Clip.antiAlias,
+    child: Panel(
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
         shape: const Border(),
-        leading: Icon(icon, color: color),
-        title: Text(title),
+        leading: IconBadge(icon, color: color, size: 40),
+        title: Text(title, style: context.t.titleSmall),
         subtitle: detail == null ? null : Text(detail!),
-        trailing: Text(
-          '${items.length}',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: items.isEmpty ? null : color),
-        ),
+        trailing: items.isEmpty
+            ? Icon(Icons.check_circle_rounded, color: context.c.secure)
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text('${items.length}', style: context.t.labelLarge?.copyWith(color: color)),
+              ),
         enabled: items.isNotEmpty,
         children: [
           for (final i in items)
             ListTile(
               dense: true,
-              title: Text(i.name),
-              subtitle: Text(itemSubtitle(i)),
+              title: Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(itemSubtitle(i), maxLines: 1, overflow: TextOverflow.ellipsis),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => context.push('/item/${i.id}'),
             ),

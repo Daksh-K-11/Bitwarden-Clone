@@ -11,6 +11,7 @@ import '../../../core/crypto/crypto_exceptions.dart';
 import '../../../core/storage/secure_store.dart';
 import '../../../core/platform/platform_security.dart';
 import '../../account/account_service.dart';
+import '../../account/presentation/auth_screens.dart' show AuthPurpose;
 import '../../security_health/domain/password_strength.dart';
 import '../../session/session_controller.dart';
 import '../../sync/sync_controller.dart';
@@ -45,47 +46,102 @@ class SettingsScreen extends ConsumerWidget {
 
     Future<void> set(AppSettings Function(AppSettings) f) => ctrl.update(f);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 48),
+    final c = context.c;
+    String choice(Map<int, String> m, int v, String unit) => m[v] ?? '$v$unit';
+
+    final groups = <Widget>[
+      // ------------------------------------------------------------ account card
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Panel(
+          padding: const EdgeInsets.all(18),
+          gradient: LinearGradient(
+            colors: [
+              c.accent.withValues(alpha: context.isDark ? 0.26 : 0.14),
+              c.surface1,
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(gradient: c.accentGradient, borderRadius: BorderRadius.circular(18)),
+                child: const Icon(Icons.shield_rounded, color: Colors.white, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user?.email ?? 'Vault on this device',
+                      style: context.t.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      session is SessionUnlocked ? session.material.kdf.describe() : 'Locked',
+                      style: context.t.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    StatusPill(
+                      icon: user == null ? Icons.phone_android_rounded : Icons.cloud_done_rounded,
+                      label: user == null ? 'Offline vault' : 'Encrypted sync',
+                      color: user == null ? c.accent2 : c.secure,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      SettingsGroup(
+        title: 'Unlock',
         children: [
-          const SectionHeader('Unlock'),
           unlock.when(
-            loading: () => const ListTile(title: Text('Checking device capabilities...')),
-            error: (e, _) => ListTile(title: Text('$e')),
+            loading: () => const SettingsTile(icon: Icons.hourglass_empty_rounded, title: 'Checking this device…'),
+            error: (e, _) => SettingsTile(icon: Icons.error_outline_rounded, title: '$e'),
             data: (d) {
               final (opts, bio) = d;
               return Column(
                 children: [
-                  SwitchListTile(
-                    secondary: const Icon(Icons.fingerprint_rounded),
-                    title: const Text('Unlock with biometrics'),
-                    subtitle: Text(
-                      bio.strongBiometric
-                          ? 'Fingerprint / strong face unlock releases a hardware-protected key'
-                          : bio.noneEnrolled
-                          ? 'Enrol a fingerprint in system settings first'
-                          : bio.deviceCredential
-                          ? 'Device PIN/pattern can be used'
-                          : 'Not available on this device',
-                    ),
+                  SettingsSwitch(
+                    icon: Icons.fingerprint_rounded,
+                    color: c.accent,
+                    title: 'Fingerprint unlock',
+                    subtitle: bio.strongBiometric
+                        ? 'Releases a key held in secure hardware'
+                        : bio.noneEnrolled
+                        ? 'Add a fingerprint in system settings first'
+                        : bio.deviceCredential
+                        ? 'Device PIN / pattern can be used'
+                        : 'Not available on this device',
                     value: opts.biometric,
                     onChanged: !bio.canUseBiometricUnlock && !opts.biometric
                         ? null
                         : (v) => _toggleBiometric(context, ref, v, allowCredential: !bio.strongBiometric),
                   ),
-                  if (bio.deviceCredential && opts.biometric)
-                    SwitchListTile(
-                      secondary: const Icon(Icons.pin_outlined),
-                      title: const Text('Allow device PIN / pattern as fallback'),
+                  if (bio.deviceCredential && opts.biometric) ...[
+                    Divider(height: 1, indent: 66, color: c.hairline),
+                    SettingsSwitch(
+                      icon: Icons.pin_outlined,
+                      color: c.accent2,
+                      title: 'Allow device PIN as fallback',
                       value: opts.biometricWithDeviceCredential,
                       onChanged: (v) => _toggleBiometric(context, ref, true, allowCredential: v),
                     ),
-                  SwitchListTile(
-                    secondary: const Icon(Icons.dialpad_rounded),
-                    title: const Text('Unlock with app PIN'),
-                    subtitle: const Text('Disabled automatically after 5 wrong PINs'),
+                  ],
+                  Divider(height: 1, indent: 66, color: c.hairline),
+                  SettingsSwitch(
+                    icon: Icons.dialpad_rounded,
+                    color: const Color(0xFF00C6A7),
+                    title: 'App PIN',
+                    subtitle: 'Turns itself off after 5 wrong PINs',
                     value: opts.pin,
                     onChanged: (v) => _togglePin(context, ref, v),
                   ),
@@ -93,32 +149,44 @@ class SettingsScreen extends ConsumerWidget {
               );
             },
           ),
-          const SectionHeader('Vault timeout'),
-          ListTile(
-            leading: const Icon(Icons.timer_outlined),
-            title: const Text('Lock after inactivity'),
-            subtitle: Text(AppSettings.timeoutChoices[st.vaultTimeoutSeconds] ?? '${st.vaultTimeoutSeconds}s'),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Auto-lock',
+        children: [
+          SettingsTile(
+            icon: Icons.timer_outlined,
+            color: c.warn,
+            title: 'Lock after inactivity',
+            subtitle: choice(AppSettings.timeoutChoices, st.vaultTimeoutSeconds, 's'),
             onTap: () async {
               final v = await _choose(context, 'Lock after', AppSettings.timeoutChoices, st.vaultTimeoutSeconds);
               if (v != null) await set((s) => s.copyWith(vaultTimeoutSeconds: v));
             },
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.phonelink_lock_rounded),
-            title: const Text('Lock when the app goes to background'),
+          SettingsSwitch(
+            icon: Icons.phonelink_lock_rounded,
+            color: c.warn,
+            title: 'Lock when leaving the app',
             value: st.lockOnBackground,
             onChanged: (v) => set((s) => s.copyWith(lockOnBackground: v)),
           ),
-          ListTile(
-            leading: const Icon(Icons.lock_rounded),
-            title: const Text('Lock now'),
+          SettingsTile(
+            icon: Icons.lock_rounded,
+            color: c.accent,
+            title: 'Lock now',
             onTap: () => ref.read(sessionProvider.notifier).lock(),
           ),
-          const SectionHeader('Privacy & clipboard'),
-          ListTile(
-            leading: const Icon(Icons.content_paste_off_rounded),
-            title: const Text('Clear clipboard'),
-            subtitle: Text(AppSettings.clipboardChoices[st.clipboardClearSeconds] ?? '${st.clipboardClearSeconds}s'),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Privacy',
+        children: [
+          SettingsTile(
+            icon: Icons.content_paste_off_rounded,
+            color: const Color(0xFFFF6CAB),
+            title: 'Clear clipboard',
+            subtitle: choice(AppSettings.clipboardChoices, st.clipboardClearSeconds, 's'),
             onTap: () async {
               final v = await _choose(
                 context,
@@ -129,47 +197,54 @@ class SettingsScreen extends ConsumerWidget {
               if (v != null) await set((s) => s.copyWith(clipboardClearSeconds: v));
             },
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.screenshot_monitor_rounded),
-            title: const Text('Block screenshots & recent-apps preview'),
+          SettingsSwitch(
+            icon: Icons.screenshot_monitor_rounded,
+            color: const Color(0xFFFF6CAB),
+            title: 'Block screenshots',
+            subtitle: 'Also hides the app in recent apps',
             value: st.blockScreenshots,
             onChanged: (v) => set((s) => s.copyWith(blockScreenshots: v)),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.manage_search_rounded),
-            title: const Text('Include notes in search'),
-            subtitle: const Text('Notes are indexed in memory only while unlocked'),
+          SettingsSwitch(
+            icon: Icons.manage_search_rounded,
+            color: c.accent2,
+            title: 'Search inside notes',
+            subtitle: 'Indexed in memory only while unlocked',
             value: st.searchNotes,
             onChanged: (v) => set((s) => s.copyWith(searchNotes: v)),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.travel_explore_rounded),
-            title: const Text('Password breach checks'),
-            subtitle: const Text('Have I Been Pwned, k-anonymity (5-char hash prefix only)'),
+          SettingsSwitch(
+            icon: Icons.travel_explore_rounded,
+            color: c.danger,
+            title: 'Breach checks',
+            subtitle: 'Have I Been Pwned · only a 5-character hash prefix is sent',
             value: st.breachCheckEnabled,
             onChanged: (v) => set((s) => s.copyWith(breachCheckEnabled: v)),
           ),
-          const SectionHeader('Cards'),
-          SwitchListTile(
-            secondary: const Icon(Icons.verified_user_outlined),
-            title: const Text('Authenticate to reveal card details'),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Cards',
+        children: [
+          SettingsSwitch(
+            icon: Icons.verified_user_outlined,
+            color: c.secure,
+            title: 'Authenticate to reveal cards',
             value: st.requireAuthForCards,
             onChanged: (v) => set((s) => s.copyWith(requireAuthForCards: v)),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.credit_score_outlined),
-            title: const Text('Allow storing card security codes (CVV)'),
-            subtitle: const Text('Off by default - see the warning before enabling'),
+          SettingsSwitch(
+            icon: Icons.credit_score_outlined,
+            color: c.warn,
+            title: 'Allow storing CVV',
+            subtitle: 'Off by default - read the warning first',
             value: st.allowCvvStorage,
             onChanged: (v) async {
               if (v) {
                 final ok = await confirmDialog(
                   context,
                   title: 'Store card security codes?',
-                  message:
-                      'With the card number, expiry and CVV together, anyone who obtains your unlocked vault can '
-                      'make online purchases. Card-industry rules (PCI DSS) prohibit merchants from storing CVVs at all. '
-                      'Your vault is end-to-end encrypted, but storing CVVs increases the impact of a compromise.',
+                  message: 'Anyone with your unlocked vault could make purchases with your cards.',
                   confirm: 'Allow',
                 );
                 if (!ok) return;
@@ -177,18 +252,24 @@ class SettingsScreen extends ConsumerWidget {
               await set((s) => s.copyWith(allowCvvStorage: v));
             },
           ),
-          const SectionHeader('Items'),
-          SwitchListTile(
-            secondary: const Icon(Icons.history_rounded),
-            title: const Text('Keep password history'),
-            subtitle: Text('Last ${st.passwordHistoryMax} passwords per item, encrypted'),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Vault',
+        children: [
+          SettingsSwitch(
+            icon: Icons.history_rounded,
+            color: c.accent,
+            title: 'Password history',
+            subtitle: 'Keeps the last ${st.passwordHistoryMax} passwords per item, encrypted',
             value: st.passwordHistoryEnabled,
             onChanged: (v) => set((s) => s.copyWith(passwordHistoryEnabled: v)),
           ),
-          ListTile(
-            leading: const Icon(Icons.attach_file_rounded),
-            title: const Text('Attachment size limit'),
-            subtitle: Text('${st.attachmentMaxMb} MB'),
+          SettingsTile(
+            icon: Icons.attach_file_rounded,
+            color: c.accent2,
+            title: 'Attachment size limit',
+            subtitle: '${st.attachmentMaxMb} MB',
             onTap: () async {
               final v = await _choose(context, 'Maximum attachment size', {
                 5: '5 MB',
@@ -200,46 +281,50 @@ class SettingsScreen extends ConsumerWidget {
               if (v != null) await set((s) => s.copyWith(attachmentMaxMb: v));
             },
           ),
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: const Text('Manage folders'),
+          SettingsTile(
+            icon: Icons.folder_rounded,
+            color: c.warn,
+            title: 'Folders',
             onTap: () => context.push('/folders'),
           ),
-          ListTile(
-            leading: const Icon(Icons.sell_outlined),
-            title: const Text('Manage tags'),
+          SettingsTile(
+            icon: Icons.sell_rounded,
+            color: const Color(0xFF00C6A7),
+            title: 'Tags',
             onTap: () => context.push('/tags'),
           ),
-          const SectionHeader('Sync'),
-          if (!cloud.firebaseReady)
-            const ListTile(
-              leading: Icon(Icons.cloud_off_rounded),
-              title: Text('Offline mode'),
-              subtitle: Text('Cloud sync is not configured in this build (see docs/SETUP.md).'),
+          SettingsTile(
+            icon: Icons.backup_rounded,
+            color: c.secure,
+            title: 'Backup, export & import',
+            subtitle: st.autoBackupEnabled ? 'Daily encrypted backup is on' : 'Automatic backup is off',
+            onTap: () => context.push('/settings/backups'),
+          ),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Sync',
+        children: [
+          if (!cloud.signInReady)
+            const SettingsTile(
+              icon: Icons.cloud_off_rounded,
+              title: 'Offline mode',
+              subtitle: 'Not configured in this build',
             )
           else if (user == null)
-            ListTile(
-              leading: const Icon(Icons.cloud_upload_outlined),
-              title: const Text('Sync this vault to the cloud'),
-              subtitle: const Text('Sign in or create an account to sync your encrypted vault'),
+            SettingsTile(
+              icon: Icons.cloud_upload_rounded,
+              title: 'Sync this vault to the cloud',
+              subtitle: 'Continue with your email - no extra password',
               onTap: () => _connectCloud(context, ref),
             )
           else if (bound != user.uid)
-            ListTile(
-              leading: const Icon(Icons.cloud_sync_outlined),
-              title: Text('Connect this vault to ${user.email}'),
-              subtitle: Text(
-                user.emailVerified
-                    ? 'Upload your encrypted vault and start syncing'
-                    : 'Verify your email first, then tap here',
-              ),
+            SettingsTile(
+              icon: Icons.cloud_sync_rounded,
+              title: 'Connect this vault',
+              subtitle: 'Upload your encrypted vault to ${user.email}',
               onTap: () async {
                 try {
-                  final u = await ref.read(authRepositoryProvider).reload();
-                  if (u?.emailVerified != true) {
-                    if (context.mounted) showInfo(context, 'Email not verified yet - check your inbox.');
-                    return;
-                  }
                   await ref.read(accountServiceProvider).connectLocalVaultToCloud();
                   ref.invalidate(boundUidProvider);
                   if (context.mounted) showInfo(context, 'Vault connected. Encrypted sync started.');
@@ -249,90 +334,106 @@ class SettingsScreen extends ConsumerWidget {
               },
             )
           else ...[
-            ListTile(
-              leading: const Icon(Icons.account_circle_outlined),
-              title: Text(user.email ?? 'Signed in'),
-              subtitle: Text(
-                sync.lastSyncAt == null
-                    ? 'Not synced yet'
-                    : 'Last synced ${DateFormat.yMMMd().add_jm().format(sync.lastSyncAt!)}'
-                          '${sync.pending > 0 ? ' · ${sync.pending} pending' : ''}',
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.sync_rounded),
-                onPressed: () => ref.read(syncProvider.notifier).syncNow(),
-              ),
+            SettingsTile(
+              icon: Icons.sync_rounded,
+              color: c.secure,
+              title: 'Sync now',
+              subtitle: sync.lastSyncAt == null
+                  ? 'Not synced yet'
+                  : 'Last synced ${DateFormat.MMMd().add_jm().format(sync.lastSyncAt!)}${sync.pending > 0 ? ' · ${sync.pending} pending' : ''}',
+              onTap: () => ref.read(syncProvider.notifier).syncNow(),
             ),
-            ListTile(
-              leading: const Icon(Icons.devices_rounded),
-              title: const Text('Devices'),
-              onTap: () => context.push('/settings/devices'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.call_split_rounded),
-              title: const Text('Sync conflicts'),
+            SettingsTile(icon: Icons.devices_rounded, title: 'Devices', onTap: () => context.push('/settings/devices')),
+            SettingsTile(
+              icon: Icons.call_split_rounded,
+              color: c.warn,
+              title: 'Sync conflicts',
               onTap: () => context.push('/settings/conflicts'),
             ),
           ],
-          const SectionHeader('Backup & data'),
-          ListTile(
-            leading: const Icon(Icons.backup_outlined),
-            title: const Text('Backup, export & import'),
-            subtitle: Text(st.autoBackupEnabled ? 'Automatic daily encrypted backup is on' : 'Automatic backup is off'),
-            onTap: () => context.push('/settings/backups'),
-          ),
-          const SectionHeader('Account & keys'),
-          if (session is SessionUnlocked)
-            ListTile(
-              leading: const Icon(Icons.memory_rounded),
-              title: const Text('Key derivation'),
-              subtitle: Text(session.material.kdf.describe()),
-            ),
-          ListTile(
-            leading: const Icon(Icons.password_rounded),
-            title: const Text('Change master password'),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Security',
+        children: [
+          SettingsTile(
+            icon: Icons.password_rounded,
+            title: 'Change master password',
             onTap: () => _changeMaster(context, ref),
           ),
-          ListTile(
-            leading: const Icon(Icons.autorenew_rounded),
-            title: const Text('Rotate vault encryption key'),
-            subtitle: const Text('Re-encrypts every item with a new key'),
+          SettingsTile(
+            icon: Icons.autorenew_rounded,
+            color: c.accent2,
+            title: 'Rotate vault key',
+            subtitle: 'Re-encrypts every item with a new key',
             onTap: () => _rotate(context, ref),
           ),
-          ListTile(
-            leading: const Icon(Icons.logout_rounded),
-            title: Text(user == null ? 'Remove vault from this device' : 'Log out'),
+          SettingsTile(
+            icon: Icons.shield_outlined,
+            color: c.secure,
+            title: 'How Citadel protects you',
+            onTap: () => context.push('/settings/about-security'),
+          ),
+        ],
+      ),
+      SettingsGroup(
+        title: 'Appearance',
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode_rounded)),
+                  ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode_rounded)),
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('Auto'),
+                    icon: Icon(Icons.brightness_auto_rounded),
+                  ),
+                ],
+                selected: {st.themeMode},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => set((s) => s.copyWith(themeMode: v.first)),
+              ),
+            ),
+          ),
+        ],
+      ),
+      SettingsGroup(
+        children: [
+          SettingsTile(
+            icon: Icons.logout_rounded,
+            destructive: true,
+            title: user == null ? 'Remove vault from this device' : 'Log out',
             onTap: () => _logout(context, ref, user != null),
           ),
           if (user != null)
-            ListTile(
-              leading: Icon(Icons.delete_forever_rounded, color: Theme.of(context).colorScheme.error),
-              title: Text('Delete account', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            SettingsTile(
+              icon: Icons.delete_forever_rounded,
+              destructive: true,
+              title: 'Delete account',
               onTap: () => _deleteAccount(context, ref),
             ),
-          const SectionHeader('Appearance'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SegmentedButton<ThemeMode>(
-              segments: const [
-                ButtonSegment(
-                  value: ThemeMode.system,
-                  label: Text('System'),
-                  icon: Icon(Icons.brightness_auto_rounded),
-                ),
-                ButtonSegment(value: ThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode_rounded)),
-                ButtonSegment(value: ThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode_rounded)),
-              ],
-              selected: {st.themeMode},
-              onSelectionChanged: (v) => set((s) => s.copyWith(themeMode: v.first)),
+        ],
+      ),
+    ];
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 150),
+        physics: const BouncingScrollPhysics(),
+        children: [
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+              child: Text('Settings', style: context.t.headlineLarge).enter(0),
             ),
           ),
-          const SectionHeader('About'),
-          ListTile(
-            leading: const Icon(Icons.shield_outlined),
-            title: const Text('How Citadel protects your data'),
-            onTap: () => context.push('/settings/about-security'),
-          ),
+          for (var i = 0; i < groups.length; i++) groups[i].enter(i + 1),
         ],
       ),
     );
@@ -402,7 +503,7 @@ class SettingsScreen extends ConsumerWidget {
     }
     try {
       final s = ref.read(sessionProvider);
-      if (s is SessionUnlocked) await unlock.enablePin(s.keys, pin);
+      if (s is SessionUnlocked) await runBusy(context, 'Setting PIN…', () => unlock.enablePin(s.keys, pin));
     } catch (e) {
       if (context.mounted) showError(context, e);
     }
@@ -442,9 +543,13 @@ class SettingsScreen extends ConsumerWidget {
       return;
     }
     try {
-      await ref.read(accountServiceProvider).changeMasterPassword(current, next);
+      await runBusy(
+        context,
+        'Updating master password…',
+        () => ref.read(accountServiceProvider).changeMasterPassword(current, next),
+      );
       if (context.mounted) {
-        showInfo(context, 'Master password changed. Other devices will use it after their next sync.');
+        showInfo(context, 'Master password changed.');
       }
     } on DecryptionFailedException {
       if (context.mounted) showError(context, 'Current master password is incorrect.');
@@ -457,10 +562,7 @@ class SettingsScreen extends ConsumerWidget {
     final ok = await confirmDialog(
       context,
       title: 'Rotate vault key?',
-      message:
-          'A new vault key is generated and every item is re-encrypted. Use this if you think your vault key may '
-          'have been exposed. Biometric and PIN unlock will be turned off, and other devices will need your master '
-          'password. Backups made before rotation still open with the master password of that time.',
+      message: 'Re-encrypts every item with a new key. Biometric and PIN unlock will be turned off.',
       confirm: 'Continue',
     );
     if (!ok || !context.mounted) return;
@@ -473,7 +575,7 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (pw == null) return;
     try {
-      await ref.read(accountServiceProvider).rotateVaultKey(pw);
+      await runBusy(context, 'Re-encrypting vault…', () => ref.read(accountServiceProvider).rotateVaultKey(pw));
       if (context.mounted) showInfo(context, 'Vault key rotated.');
     } on DecryptionFailedException {
       if (context.mounted) showError(context, 'Incorrect master password.');
@@ -483,83 +585,68 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref, bool cloud) async {
-    final pending = await ref.read(accountServiceProvider).unsyncedChanges();
+    final pending = await runBusy(context, 'Checking sync…', () => ref.read(accountServiceProvider).unsyncedChanges());
     if (!context.mounted) return;
     final ok = await confirmDialog(
       context,
       title: cloud ? 'Log out?' : 'Remove vault from this device?',
       message: cloud
-          ? 'All vault data is removed from this device.${pending > 0 ? ' $pending change(s) have not synced yet and will be lost.' : ''}'
-          : 'The vault exists only on this device. Removing it deletes it permanently unless you have an encrypted backup.',
+          ? 'Vault data is removed from this device.${pending > 0 ? ' $pending unsynced change(s) will be lost.' : ''}'
+          : 'This vault exists only here. It will be deleted unless you have a backup.',
       confirm: cloud ? 'Log out' : 'Delete vault',
       destructive: true,
     );
-    if (ok) await ref.read(accountServiceProvider).logout();
+    if (ok && context.mounted) {
+      try {
+        await runBusy(
+          context,
+          cloud ? 'Signing out…' : 'Removing vault…',
+          () => ref.read(accountServiceProvider).logout(),
+        );
+      } catch (e) {
+        if (context.mounted) showError(context, e);
+      }
+    }
   }
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     final ok = await typedConfirmDialog(
       context,
-      title: 'Delete account permanently?',
-      message:
-          'This deletes your account, all encrypted vault data, devices, attachments and cloud backups from our '
-          'servers, and removes the vault from this device. Backups or exports you saved elsewhere are not '
-          'affected and cannot be deleted remotely. This cannot be undone.',
+      title: 'Delete account?',
+      message: 'Your vault is locked and erased after 30 days. Sign in again before then to restore it.',
       word: 'DELETE',
     );
     if (!ok || !context.mounted) return;
-    final pw = await promptText(
+    final account = ref.read(accountServiceProvider);
+    try {
+      await runBusy(context, 'Sending code…', account.requestDeletionCode);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+      return;
+    }
+    if (!context.mounted) return;
+    final code = await promptText(
       context,
-      title: 'Account password',
-      label: 'Account (sign-in) password',
-      obscure: true,
+      title: 'Enter emailed code',
+      label: '6-digit code',
+      keyboard: TextInputType.number,
       confirm: 'Delete account',
     );
-    if (pw == null) return;
+    if (code == null || code.trim().isEmpty) return;
     try {
-      await ref.read(accountServiceProvider).deleteAccount(accountPassword: pw);
+      if (!context.mounted) return;
+      final purgeAt = await runBusy(context, 'Deleting account…', () => account.deleteAccount(code: code.trim()));
+      if (purgeAt != null && context.mounted) {
+        showInfo(context, 'Deleted. Restorable until ${DateFormat.yMMMd().format(purgeAt)}.');
+      }
     } catch (e) {
       if (context.mounted) showError(context, e);
     }
   }
 
+  /// Signs in with an email code, then uploads this (offline) vault.
   Future<void> _connectCloud(BuildContext context, WidgetRef ref) async {
-    final email = await promptText(
-      context,
-      title: 'Account email',
-      label: 'Email',
-      keyboard: TextInputType.emailAddress,
-      confirm: 'Next',
-    );
-    if (email == null || !context.mounted) return;
-    final pw = await promptText(
-      context,
-      title: 'Account password',
-      label: 'Account password (not your master password)',
-      obscure: true,
-      confirm: 'Continue',
-    );
-    if (pw == null || !context.mounted) return;
-    final create = await confirmDialog(
-      context,
-      title: 'New or existing account?',
-      message: 'Create a new account for this email, or sign in to an existing (empty) one?',
-      confirm: 'Create new',
-    );
-    try {
-      final auth = ref.read(authRepositoryProvider);
-      final user = create ? await auth.signUp(email, pw) : await auth.signIn(email, pw);
-      if (!user.emailVerified) {
-        if (context.mounted) {
-          showInfo(context, 'Verify your email (check your inbox), then tap "Sync this vault" again.');
-        }
-        return;
-      }
-      await ref.read(accountServiceProvider).connectLocalVaultToCloud();
-      ref.invalidate(boundUidProvider);
-      if (context.mounted) showInfo(context, 'Vault connected. Encrypted sync started.');
-    } catch (e) {
-      if (context.mounted) showError(context, e);
-    }
+    await context.push('/auth/email', extra: AuthPurpose.connect);
+    ref.invalidate(boundUidProvider);
   }
 }

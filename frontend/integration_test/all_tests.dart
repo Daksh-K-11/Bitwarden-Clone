@@ -8,6 +8,7 @@ import '../test/generator_test.dart' as generator;
 import '../test/import_export_test.dart' as import_export;
 import '../test/sync_engine_test.dart' as sync;
 import '../test/totp_test.dart' as totp;
+import '../test/unlock_service_test.dart' as unlock;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -17,4 +18,5 @@ void main() {
   import_export.main();
   backup.main();
   sync.main();
+  unlock.main();
 }

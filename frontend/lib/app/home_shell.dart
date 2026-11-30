@@ -1,17 +1,20 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-/// Bottom navigation (phones) / navigation rail (tablets).
+import 'ui/backdrops.dart';
+import 'ui/floating_nav_bar.dart';
+import 'ui/tokens.dart';
+
+/// Floating glass navigation (phones) / navigation rail (tablets).
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
 
   static const _destinations = [
-    (Icons.lock_outline_rounded, Icons.lock_rounded, 'Vault'),
-    (Icons.timer_outlined, Icons.timer_rounded, 'Codes'),
-    (Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Generator'),
-    (Icons.health_and_safety_outlined, Icons.health_and_safety_rounded, 'Security'),
-    (Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
+    NavDestination(Icons.shield_outlined, Icons.shield_rounded, 'Vault'),
+    NavDestination(Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Generate'),
+    NavDestination(Icons.monitor_heart_outlined, Icons.monitor_heart_rounded, 'Health'),
+    NavDestination(Icons.tune_outlined, Icons.tune_rounded, 'Settings'),
   ];
 
   void _go(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
@@ -27,30 +30,27 @@ class HomeShell extends StatelessWidget {
               selectedIndex: shell.currentIndex,
               onDestinationSelected: _go,
               labelType: NavigationRailLabelType.all,
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Icon(Icons.shield_rounded, color: Theme.of(context).colorScheme.primary, size: 32),
-              ),
+              backgroundColor: context.c.surface1,
+              leading: const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: VaultEmblem(size: 40)),
               destinations: [
                 for (final d in _destinations)
-                  NavigationRailDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: Text(d.$3)),
+                  NavigationRailDestination(
+                    icon: Icon(d.icon),
+                    selectedIcon: Icon(d.selectedIcon),
+                    label: Text(d.label),
+                  ),
               ],
             ),
-            const VerticalDivider(width: 1),
+            VerticalDivider(width: 1, color: context.c.hairline),
             Expanded(child: shell),
           ],
         ),
       );
     }
     return Scaffold(
-      body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: _go,
-        destinations: [
-          for (final d in _destinations) NavigationDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: d.$3),
-        ],
-      ),
+      extendBody: true,
+      body: AuroraBackground(intensity: 0.45, child: shell),
+      bottomNavigationBar: FloatingNavBar(items: _destinations, index: shell.currentIndex, onSelect: _go),
     );
   }
 }

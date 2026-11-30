@@ -15,10 +15,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // An account scheduled for deletion (30-day grace period) carries the
+    // `pendingDeletion` custom claim: its data is locked until it is restored.
     function isOwner(uid) {
       return request.auth != null
         && request.auth.uid == uid
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && request.auth.token.get('pendingDeletion', false) != true;
     }
 
     function isUuid(s) {

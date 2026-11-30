@@ -92,7 +92,7 @@ class _RemoteSetupScreenState extends ConsumerState<RemoteSetupScreen> {
             children: [
               Text('Unlock your vault', style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: AppTheme.space2),
-              Text('Signed in as ${user?.email}. Enter your master password to decrypt your vault on this device.'),
+              Text('Signed in as ${user?.email}.'),
               const SizedBox(height: AppTheme.space5),
               TextField(
                 controller: _pw,

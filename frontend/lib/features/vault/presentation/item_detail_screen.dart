@@ -1,3 +1,4 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,8 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/common_widgets.dart';
+import '../../../app/ui/effects.dart';
+import '../../../app/ui/payment_card_view.dart';
 import '../../../app/theme.dart';
 import '../../attachments/attachment_service.dart';
 import '../../settings/settings_controller.dart';
@@ -78,7 +81,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               tooltip: item.favorite ? 'Remove from favorites' : 'Add to favorites',
               icon: Icon(
                 item.favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                color: item.favorite ? Colors.amber.shade600 : null,
+                color: item.favorite ? const Color(0xFFFFC145) : null,
               ),
               onPressed: () => ctrl.toggleFavorite(item.id),
             ),
@@ -99,37 +102,31 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       ),
       floatingActionButton: item.isTrashed
           ? null
-          : FloatingActionButton(
-              onPressed: () => context.push('/item/${item.id}/edit'),
-              child: const Icon(Icons.edit_rounded),
-            ),
+          : Container(
+              decoration: BoxDecoration(
+                gradient: context.c.accentGradient,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(color: context.c.glow, blurRadius: 24, offset: const Offset(0, 10), spreadRadius: -6),
+                ],
+              ),
+              child: FloatingActionButton.extended(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                onPressed: () => context.push('/item/${item.id}/edit'),
+                icon: const Icon(Icons.edit_rounded),
+                label: const Text('Edit', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ).animate().scale(delay: 250.ms, curve: Curves.easeOutBack),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 120),
+        padding: const EdgeInsets.only(bottom: 140),
+        physics: const BouncingScrollPhysics(),
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4),
-            child: Row(
-              children: [
-                ItemAvatar(name: item.name, icon: t.icon, size: 56),
-                const SizedBox(width: AppTheme.space4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name.isEmpty ? 'Untitled' : item.name,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [t.label, if (item.folderId != null) folderPath(item.folderId!, vault)].join(' · '),
-                        style: TextStyle(color: s.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          _Header(
+            item: item,
+            subtitle: [t.label, if (item.folderId != null) folderPath(item.folderId!, vault)].join('  ·  '),
+            gate: () => _gate(item, t.spec('number')),
+            authorized: !_needsAuth(item, t.spec('number')),
           ),
           if (item.tagIds.isNotEmpty)
             Padding(
@@ -349,21 +346,90 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 class _Group extends StatelessWidget {
   const _Group({required this.children});
   final List<Widget> children;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppTheme.space4),
-    child: Card(
-      clipBehavior: Clip.antiAlias,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Panel(
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(indent: 16, endIndent: 16),
+            if (i > 0) Divider(indent: 18, endIndent: 18, color: context.c.hairline),
             children[i],
           ],
         ],
       ),
     ),
   );
+}
+
+/// Detail header: Hero avatar (or a live payment card for cards).
+class _Header extends ConsumerWidget {
+  const _Header({required this.item, required this.subtitle, required this.gate, required this.authorized});
+  final VaultItem item;
+  final String subtitle;
+  final Future<bool> Function() gate;
+  final bool authorized;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final title = Text(item.name.isEmpty ? 'Untitled' : item.name, style: context.t.headlineMedium);
+    if (item.type == ItemType.card && (item.fields['number'] ?? '').isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Hero(
+              tag: 'avatar-${item.id}',
+              child: Material(
+                type: MaterialType.transparency,
+                child: PaymentCardView(
+                  number: item.field('number'),
+                  holder: item.field('cardholderName'),
+                  expMonth: item.field('expMonth'),
+                  expYear: item.field('expYear'),
+                  brand: item.field('brand'),
+                  cvv: item.field('code'),
+                  revealed: authorized,
+                  onRequestReveal: gate,
+                ),
+              ),
+            ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.06, curve: Motion.emphasized),
+            const SizedBox(height: 10),
+            Center(
+              child: Text('Tap the card to flip it', style: context.t.labelSmall?.copyWith(color: c.textFaint)),
+            ),
+            const SizedBox(height: 16),
+            title.enter(1),
+            const SizedBox(height: 4),
+            Text(subtitle, style: context.t.bodySmall?.copyWith(color: c.textMuted)).enter(2),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+      child: Column(
+        children: [
+          Hero(
+            tag: 'avatar-${item.id}',
+            child: ItemAvatar(name: item.name, icon: item.type.template.icon, size: 84),
+          ),
+          const SizedBox(height: 16),
+          DefaultTextStyle.merge(textAlign: TextAlign.center, child: title).enter(1),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: context.t.bodySmall?.copyWith(color: c.textMuted),
+          ).enter(2),
+        ],
+      ),
+    );
+  }
 }
 
 /// One field: label, value (masked if sensitive), reveal + copy actions.
@@ -398,58 +464,79 @@ class FieldRow extends ConsumerStatefulWidget {
 class _FieldRowState extends ConsumerState<FieldRow> {
   bool _revealed = false;
 
+  Widget _action(IconData icon, String tip, VoidCallback onTap, {Color? color}) => IconButton(
+    tooltip: tip,
+    visualDensity: VisualDensity.compact,
+    icon: AnimatedSwitcher(
+      duration: Motion.fast,
+      transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+      child: Icon(icon, key: ValueKey(icon), size: 20, color: color ?? context.c.textMuted),
+    ),
+    onPressed: onTap,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
+    final c = context.c;
     final shown = widget.display?.call(widget.value) ?? widget.value;
-    final masked = widget.sensitive && !_revealed;
-    return ListTile(
-      title: Text(widget.label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: s.onSurfaceVariant)),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: masked
-            ? Text(
-                widget.multiline ? '•••••••• •••••• ••••••••' : '••••••••••••',
-                style: Theme.of(context).textTheme.bodyLarge,
-              )
-            : widget.sensitive
-            ? SecretText(shown)
-            : SelectableText(shown, style: Theme.of(context).textTheme.bodyLarge),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.label,
+                  style: context.t.labelMedium?.copyWith(color: c.textFaint, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                if (widget.sensitive)
+                  BlurReveal(
+                    revealed: _revealed,
+                    masked: Text(
+                      widget.multiline ? '•••••• •••••••• •••••' : '•' * 12,
+                      style: TextStyle(fontSize: 17, letterSpacing: 2, color: c.textMuted),
+                    ),
+                    child: SecretText(shown),
+                  )
+                else
+                  SelectableText(
+                    shown,
+                    style: context.t.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: widget.isUrl ? c.accent2 : c.text,
+                    ),
+                  ),
+              ],
+            ),
+          ),
           if (widget.sensitive)
-            IconButton(
-              tooltip: _revealed ? 'Hide' : 'Reveal',
-              icon: Icon(_revealed ? Icons.visibility_off_rounded : Icons.visibility_rounded),
-              onPressed: () async {
+            _action(
+              _revealed ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+              _revealed ? 'Hide' : 'Reveal',
+              () async {
                 if (!_revealed && !await widget.gate()) return;
                 setState(() => _revealed = !_revealed);
               },
+              color: _revealed ? c.accent : null,
             ),
           if (widget.isUrl)
-            IconButton(
-              tooltip: 'Open',
-              icon: const Icon(Icons.open_in_new_rounded),
-              onPressed: () {
-                final raw = widget.value.contains('://') ? widget.value : 'https://${widget.value}';
-                final uri = Uri.tryParse(raw);
-                if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-                  launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-              },
-            ),
+            _action(Icons.open_in_new_rounded, 'Open', () {
+              final raw = widget.value.contains('://') ? widget.value : 'https://${widget.value}';
+              final uri = Uri.tryParse(raw);
+              if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+                launchUrl(uri, mode: LaunchMode.externalApplication);
+              }
+            }),
           if (widget.copyable)
-            IconButton(
-              tooltip: 'Copy',
-              icon: const Icon(Icons.copy_rounded),
-              onPressed: () async {
-                if (widget.sensitive && !await widget.gate()) return;
-                if (!context.mounted) return;
-                await copySecret(context, ref, widget.value, widget.label, sensitive: widget.sensitive);
-              },
-            ),
+            _action(Icons.content_copy_rounded, 'Copy', () async {
+              if (widget.sensitive && !await widget.gate()) return;
+              if (!context.mounted) return;
+              await copySecret(context, ref, widget.value, widget.label, sensitive: widget.sensitive);
+            }),
         ],
       ),
     );

@@ -28,6 +28,11 @@ class FakeVerifier(TokenVerifier):
             raise HTTPException(401, "bad app check")
 
 
+class PendingVerifier(FakeVerifier):
+    def verify_id_token(self, token):
+        return CurrentUser("aliceUid", True, "alice@example.com", pending_deletion=True)
+
+
 class FakeStore:
     def __init__(self):
         self.objects = {f"users/aliceUid/attachment/{OID}", f"users/eveUid/attachment/{OID}"}
@@ -118,13 +123,17 @@ def test_download_only_own_objects(ctx):
     assert r.status_code == 404
 
 
-def test_purge_only_touches_caller(ctx):
-    client, store, _ = ctx
-    assert client.post("/v1/account/purge-objects", headers=H, json={"confirm": False}).status_code == 400
-    r = client.post("/v1/account/purge-objects", headers=H, json={"confirm": True})
-    assert r.json()["deleted"] == 1
-    assert all(k.startswith("users/aliceUid/") for k in store.deleted)
+def test_immediate_purge_endpoint_removed(ctx):
+    # Deletion always goes through the 30-day grace period now.
+    client, _, _ = ctx
+    assert client.post("/v1/account/purge-objects", headers=H, json={"confirm": True}).status_code in (404, 405)
 
+
+def test_storage_refused_while_pending_deletion(ctx):
+    client, _, _ = ctx
+    main.app.dependency_overrides[get_verifier] = lambda: PendingVerifier()
+    r = client.post("/v1/storage/download-url", headers=H, json={"kind": "attachment", "objectId": OID})
+    assert r.status_code == 403
 
 def test_app_check_enforced_when_enabled(ctx):
     client, _, settings = ctx

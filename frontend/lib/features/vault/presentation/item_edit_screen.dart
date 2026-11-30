@@ -144,7 +144,11 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
       for (final a in _removedAttachments) {
         await svc.delete(a);
       }
-      _dirty = false;
+      // Saved: the new attachments now belong to the item. Without this the
+      // pop handler below would treat them as discarded and delete them.
+      _addedAttachments.clear();
+      _removedAttachments.clear();
+      if (mounted) setState(() => _dirty = false);
       if (!mounted) return;
       if (_isNew) {
         context.pushReplacement('/item/${saved.id}');
@@ -227,10 +231,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             if (_item.type == ItemType.card && !settings.allowCvvStorage)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppTheme.space3),
-                child: Text(
-                  'Security code (CVV) storage is off. You can enable it in Settings > Security, after reading the risks.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                child: Text('CVV storage is off (Settings > Security).', style: Theme.of(context).textTheme.bodySmall),
               ),
             if (t.supportsUris) ..._uriEditors(),
             if (t.supportsTotp) _totpEditor(),
@@ -287,7 +288,7 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.verified_user_outlined),
               title: const Text('Re-authenticate to reveal'),
-              subtitle: const Text('Require fingerprint or device PIN before showing or copying secrets'),
+              subtitle: const Text('Verify before showing secrets'),
               value: _item.reprompt,
               onChanged: (v) => setState(() {
                 _item = _item.copyWith(reprompt: v);
@@ -742,30 +743,31 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
           label: Text('Add attachment (max $max MB)'),
           onPressed: () async {
             try {
-              final files = await LockGuard.run(ref, () => FilePicker.pickFiles(dialogTitle: 'Attach file'));
-              if (files.isEmpty) return;
-              final f = files.first;
-              final size = await f.length() ?? 0;
-              if (size > max * 1024 * 1024) throw AttachmentException('File exceeds the $max MB limit');
-              final bytes = await f.readAsBytes();
-              final meta = await ref
-                  .read(attachmentServiceProvider)
-                  .add(itemId: _item.id, fileName: f.name, bytes: bytes);
-              bytes.fillRange(0, bytes.length, 0);
-              setState(() {
-                _addedAttachments.add(meta);
-                _item = _item.copyWith(attachments: [..._item.attachments, meta]);
-                _dirty = true;
-              });
+              final files = await LockGuard.run(ref, () => FilePicker.pickFiles(dialogTitle: 'Attach files'));
+              for (final f in files) {
+                final size = await f.length() ?? 0;
+                if (size > max * 1024 * 1024) throw AttachmentException('${f.name} exceeds the $max MB limit');
+                final bytes = await f.readAsBytes();
+                if (!mounted) return;
+                final meta = await runBusy(
+                  context,
+                  files.length > 1 ? 'Encrypting ${f.name}…' : 'Encrypting file…',
+                  () => ref.read(attachmentServiceProvider).add(itemId: _item.id, fileName: f.name, bytes: bytes),
+                );
+                bytes.fillRange(0, bytes.length, 0);
+                if (!mounted) return;
+                setState(() {
+                  _addedAttachments.add(meta);
+                  _item = _item.copyWith(attachments: [..._item.attachments, meta]);
+                  _dirty = true;
+                });
+              }
             } catch (e) {
               if (mounted) showError(context, e);
             }
           },
         ),
-        Text(
-          'Files are encrypted on this device before being stored or uploaded. Files are never opened or executed automatically.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        Text('Encrypted on this device. Never opened automatically.', style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -890,6 +892,7 @@ Future<String?> showTotpEntryDialog(BuildContext context) => showDialog<String>(
 
         final isUri = secret.text.trim().contains('://');
         return AlertDialog(
+          scrollable: true,
           title: const Text('Authenticator key'),
           content: SingleChildScrollView(
             child: Column(

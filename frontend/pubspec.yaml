@@ -64,6 +64,7 @@ dependencies:
   riverpod_annotation: ^4.0.8
   url_launcher: ^6.3.3
   material_ui: ^1.11.1
+  flutter_animate: ^4.5.2
 
 dev_dependencies:
   flutter_test:
@@ -95,6 +96,25 @@ flutter:
   uses-material-design: true
   assets:
     - assets/wordlists/eff_large.txt
+  # Fonts are bundled (OFL) - never fetched at runtime, which would leak app
+  # usage to a third party.
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/manrope-400.ttf
+        - asset: assets/fonts/manrope-500.ttf
+          weight: 500
+        - asset: assets/fonts/manrope-600.ttf
+          weight: 600
+        - asset: assets/fonts/manrope-700.ttf
+          weight: 700
+        - asset: assets/fonts/manrope-800.ttf
+          weight: 800
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/jbmono-400.ttf
+        - asset: assets/fonts/jbmono-600.ttf
+          weight: 600
 
   # To add assets to your application, add an assets section, like this:
   # assets:

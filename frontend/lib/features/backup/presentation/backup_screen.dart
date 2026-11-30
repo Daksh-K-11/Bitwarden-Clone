@@ -31,24 +31,12 @@ class BackupScreen extends ConsumerWidget {
     final svc = ref.read(backupServiceProvider);
 
     Future<void> busy(Future<void> Function() fn, String done) async {
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const Center(child: CircularProgressIndicator()),
-      );
       try {
-        await fn();
-        if (context.mounted) {
-          Navigator.pop(context);
-          showInfo(context, done);
-        }
+        await runBusy(context, 'Creating backup…', fn);
+        if (context.mounted) showInfo(context, done);
       } catch (e) {
-        if (context.mounted) {
-          Navigator.pop(context);
-          showError(context, e);
-        }
+        if (context.mounted) showError(context, e);
       }
-      ref.invalidate(_localBackupsProvider);
     }
 
     return Scaffold(
@@ -60,7 +48,7 @@ class BackupScreen extends ConsumerWidget {
           SwitchListTile(
             secondary: const Icon(Icons.schedule_rounded),
             title: const Text('Automatic daily backup'),
-            subtitle: Text('Keeps the last ${st.autoBackupKeep}, encrypted with your vault key'),
+            subtitle: Text('Keeps the last ${st.autoBackupKeep}'),
             value: st.autoBackupEnabled,
             onChanged: (v) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(autoBackupEnabled: v)),
           ),
@@ -145,16 +133,12 @@ class BackupScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.file_download_outlined),
             title: const Text('Import from file'),
-            subtitle: const Text('Citadel (.citadel / JSON), Bitwarden JSON (unencrypted) or Bitwarden CSV'),
+            subtitle: const Text('Citadel, Bitwarden JSON or CSV'),
             onTap: () => _import(context, ref),
           ),
           const Padding(
             padding: EdgeInsets.all(AppTheme.space4),
-            child: Text(
-              'Backups and exports you save outside the app cannot be deleted remotely. '
-              'A cloud replica is not a backup: if you delete something, sync deletes it everywhere - '
-              'your encrypted backups are what let you go back in time.',
-            ),
+            child: Text('Sync mirrors deletions everywhere. Backups let you go back in time.'),
           ),
         ],
       ),
@@ -163,11 +147,16 @@ class BackupScreen extends ConsumerWidget {
 
   Future<void> _verify(BuildContext context, WidgetRef ref, Uint8List data, {String? password}) async {
     try {
-      final v = await ref.read(backupServiceProvider).verify(data, password: password);
+      final v = await runBusy(
+        context,
+        'Verifying backup…',
+        () => ref.read(backupServiceProvider).verify(data, password: password),
+      );
       if (!context.mounted) return;
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
+          scrollable: true,
           icon: const Icon(Icons.verified_rounded, color: Colors.green),
           title: const Text('Backup is intact'),
           content: Text(
@@ -224,7 +213,11 @@ class BackupScreen extends ConsumerWidget {
     );
     if (mode == null || !context.mounted) return;
     try {
-      final n = await ref.read(backupServiceProvider).restore(data, password: password, replace: mode == 'replace');
+      final n = await runBusy(
+        context,
+        'Restoring…',
+        () => ref.read(backupServiceProvider).restore(data, password: password, replace: mode == 'replace'),
+      );
       if (context.mounted) showInfo(context, 'Restored $n items.');
     } on PasswordRequiredException catch (e) {
       if (!context.mounted) return;
@@ -343,7 +336,11 @@ class BackupScreen extends ConsumerWidget {
           if (context.mounted) showError(context, 'Passwords do not match.');
           return;
         }
-        final bytes = await ref.read(backupServiceProvider).exportEncrypted(pw, selection);
+        final bytes = await runBusy(
+          context,
+          'Encrypting export…',
+          () => ref.read(backupServiceProvider).exportEncrypted(pw, selection),
+        );
         await LockGuard.run(ref, () => FilePicker.saveFile(fileName: 'citadel-export-$stamp.citadel', bytes: bytes));
         return;
       }
@@ -351,10 +348,7 @@ class BackupScreen extends ConsumerWidget {
       final ok = await typedConfirmDialog(
         context,
         title: 'Export unencrypted?',
-        message:
-            'This creates a plaintext file containing ${items.length} items, including passwords, card numbers and '
-            'TOTP secrets. Anyone who gets the file - or any app or cloud service it is synced to - can read '
-            'everything. Delete it as soon as you are done.',
+        message: 'Anyone with this file can read all ${items.length} items. Delete it when done.',
         word: 'EXPORT',
       );
       if (!ok) return;
@@ -402,11 +396,16 @@ class BackupScreen extends ConsumerWidget {
         message:
             '${result.folders.length} folder(s) will be created.'
             '${result.warnings.isEmpty ? '' : '\n\n${result.warnings.take(5).join('\n')}'}'
-            '\n\nAfterwards, securely delete the source file if it was unencrypted.',
+            '\n\nDelete the source file afterwards.',
         confirm: 'Import',
       );
       if (!ok) return;
-      await ref.read(vaultProvider.notifier).importAll(items: result.items, folders: result.folders, tags: result.tags);
+      await runBusy(
+        context,
+        'Importing…',
+        () =>
+            ref.read(vaultProvider.notifier).importAll(items: result.items, folders: result.folders, tags: result.tags),
+      );
       if (context.mounted) showInfo(context, 'Imported ${result.items.length} items.');
     } catch (e) {
       if (context.mounted) showError(context, e);

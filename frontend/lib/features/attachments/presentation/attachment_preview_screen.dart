@@ -76,7 +76,7 @@ class _AttachmentPreviewScreenState extends ConsumerState<AttachmentPreviewScree
                 final ok = await confirmDialog(
                   context,
                   title: 'Save decrypted copy?',
-                  message: 'The saved file will NOT be encrypted. Anyone with access to where you save it can read it.',
+                  message: 'The saved copy will not be encrypted.',
                   confirm: 'Save',
                 );
                 if (!ok) return;
@@ -128,8 +128,7 @@ class _AttachmentPreviewScreenState extends ConsumerState<AttachmentPreviewScree
               icon: Icons.insert_drive_file_outlined,
               title: m.fileName,
               message:
-                  '${m.mimeType} · ${(m.size / 1024).toStringAsFixed(1)} KB\n\nNo in-app preview for this type. '
-                  'Use "Save to device" to open it with another app.',
+                  '${m.mimeType} · ${(m.size / 1024).toStringAsFixed(1)} KB\n\nNo preview. Save it to open elsewhere.',
             ),
     );
   }

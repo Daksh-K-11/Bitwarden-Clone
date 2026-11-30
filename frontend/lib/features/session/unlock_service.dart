@@ -11,6 +11,7 @@ import '../../core/crypto/kdf_params.dart';
 import '../../core/crypto/key_hierarchy.dart';
 import '../../core/platform/platform_security.dart';
 import '../../core/storage/secure_store.dart';
+import '../../core/util/log.dart';
 
 class UnlockThrottledException implements Exception {
   const UnlockThrottledException(this.retryAfter);
@@ -53,6 +54,8 @@ class UnlockService {
   final PlatformSecurity platform;
 
   static const maxPinAttempts = 5;
+
+  bool _enrolling = false;
   static const _freeAttempts = 5;
 
   // ---------------------------------------------------------- key material
@@ -126,10 +129,26 @@ class UnlockService {
 
   // ------------------------------------------------------------ biometrics
 
+  Future<String?> _currentBiometricAlias() async {
+    final raw = await store.read(SecureKeys.biometricBlob);
+    if (raw == null) return null;
+    try {
+      return (jsonDecode(raw) as Map)['alias'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Wraps the VEK with a brand-new Keystore key. The new blob is persisted
+  /// before the previous key is deleted, so an interrupted enrollment never
+  /// leaves a blob that does not match its key.
   Future<void> enableBiometric(VaultKeys keys, {required bool allowDeviceCredential}) async {
+    if (_enrolling) return;
+    _enrolling = true;
+    final previous = await _currentBiometricAlias();
     final vek = keys.vek.extractBytes();
     try {
-      final (iv, ct) = await platform.biometricEncrypt(
+      final (iv, ct, alias) = await platform.biometricEncrypt(
         vek,
         title: 'Enable biometric unlock',
         subtitle: 'Confirm to protect your vault key with this device',
@@ -137,10 +156,18 @@ class UnlockService {
       );
       await store.write(
         SecureKeys.biometricBlob,
-        jsonEncode({'iv': base64.encode(iv), 'ct': base64.encode(ct), 'allowCred': allowDeviceCredential}),
+        jsonEncode({
+          'v': 2,
+          'alias': alias,
+          'iv': base64.encode(iv),
+          'ct': base64.encode(ct),
+          'allowCred': allowDeviceCredential,
+        }),
       );
+      if (previous != null && previous != alias) await platform.biometricDeleteKey(alias: previous);
     } finally {
       vek.fillRange(0, vek.length, 0);
+      _enrolling = false;
     }
   }
 
@@ -157,6 +184,7 @@ class UnlockService {
       final vek = await platform.biometricDecrypt(
         base64.decode(j['iv'] as String),
         base64.decode(j['ct'] as String),
+        alias: j['alias'] as String?,
         title: 'Unlock Citadel',
         allowDeviceCredential: j['allowCred'] == true,
       );
@@ -169,7 +197,9 @@ class UnlockService {
       }
     } on BiometricException catch (e) {
       if (e.code == BiometricErrorCode.invalidated || e.code == BiometricErrorCode.noKey) {
-        await store.delete(SecureKeys.biometricBlob);
+        // Stale or mismatched blob: remove it so the user can re-enable.
+        Log.w('unlock', 'Biometric blob unusable (${e.code.name}); cleared');
+        await disableBiometric();
       }
       rethrow;
     }

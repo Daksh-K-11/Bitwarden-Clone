@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "190810655276",
+    "project_id": "citadel-bitwarden-clone",
+    "storage_bucket": "citadel-bitwarden-clone.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:190810655276:android:d2834449281e54bb059f89",
+        "android_client_info": {
+          "package_name": "app.citadel.vault"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAVYsKChZvfe4ZjEvG21QKKu5D2yJIM2Rk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

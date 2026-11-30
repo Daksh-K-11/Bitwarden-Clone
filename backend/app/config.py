@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # Firebase Admin: project id + service account JSON path
     # (GOOGLE_APPLICATION_CREDENTIALS is read by the Admin SDK itself).
     firebase_project_id: str = ""
+    # Path to the service-account JSON (relative paths resolve from backend/).
+    google_application_credentials: str = ""
 
     # Reject requests without a valid Firebase App Check token.
     require_app_check: bool = False
@@ -34,6 +36,35 @@ class Settings(BaseSettings):
 
     # Simple per-user request budget (requests per minute).
     rate_limit_per_minute: int = 120
+
+    # "dev" enables the console mailer fallback (codes printed, never emailed).
+    env: str = "dev"
+
+    # Email sign-in codes. Gmail: smtp.gmail.com:465 + a Google App Password.
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from_name: str = "Citadel"
+
+    # Server-side secret mixed into stored code hashes (HMAC key). Required
+    # outside dev; generate with: python -c "import secrets;print(secrets.token_hex(32))"
+    otp_pepper: str = ""
+    otp_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    otp_resend_cooldown_seconds: int = 60
+    otp_max_per_hour: int = 5
+    otp_max_attempts: int = 5
+
+    # Account deletion grace period and reminder schedule.
+    deletion_grace_days: int = 30
+    deletion_reminder_after_days: int = 15
+    # Background job loop inside the broker (reminders + permanent purges).
+    jobs_enabled: bool = True
+    jobs_interval_seconds: int = 3600
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_user and self.smtp_password)
 
     @property
     def r2_endpoint(self) -> str:

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'ui/backdrops.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -19,7 +20,6 @@ import '../features/session/session_controller.dart';
 import '../features/settings/presentation/about_security_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/sync/presentation/conflicts_screen.dart';
-import '../features/totp/presentation/authenticator_screen.dart';
 import '../features/totp/presentation/qr_scan_screen.dart';
 import '../features/vault/domain/item_type.dart';
 import '../features/vault/domain/vault_models.dart';
@@ -33,13 +33,16 @@ class _RouterRefresh extends ChangeNotifier {
   void ping() => notifyListeners();
 }
 
+(String, AuthPurpose, Duration)? _lastCodeArgs;
+
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefresh();
   ref.listen(sessionProvider, (_, _) => refresh.ping());
   ref.listen(cloudUserProvider, (_, _) => refresh.ping());
+  ref.listen(pendingDeletionProvider, (_, _) => refresh.ping());
   ref.onDispose(refresh.dispose);
 
-  const publicPaths = {'/welcome', '/auth/sign-in', '/auth/sign-up', '/auth/reset', '/setup/create'};
+  const publicPaths = {'/welcome', '/auth/email', '/auth/code', '/setup/create'};
 
   return GoRouter(
     initialLocation: '/splash',
@@ -47,22 +50,26 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final loc = state.matchedLocation;
       final session = ref.read(sessionProvider);
+      // Signed in to an account scheduled for deletion: decide first.
+      if (ref.read(pendingDeletionProvider) != null &&
+          ref.read(cloudUserProvider).value != null &&
+          session is! SessionLoading &&
+          session is! SessionLocked) {
+        return loc == '/auth/restore' ? null : '/auth/restore';
+      }
       final CloudUser? user = ref.read(cloudUserProvider).value;
       switch (session) {
         case SessionLoading():
           return loc == '/splash' ? null : '/splash';
         case SessionNoVault():
-          if (user != null && !user.emailVerified) return loc == '/auth/verify' ? null : '/auth/verify';
           if (user != null) return loc == '/setup/remote' || loc == '/setup/create' ? null : '/setup/remote';
           return publicPaths.contains(loc) ? null : '/welcome';
         case SessionLocked():
           return loc == '/lock' ? null : '/lock';
         case SessionUnlocked():
-          if (loc == '/splash' ||
-              loc == '/lock' ||
-              publicPaths.contains(loc) ||
-              loc.startsWith('/setup') ||
-              loc.startsWith('/auth')) {
+          // /auth/* stays reachable while unlocked: Settings uses it to
+          // connect an offline vault to an account.
+          if (loc == '/splash' || loc == '/lock' || loc == '/welcome' || loc.startsWith('/setup')) {
             return '/vault';
           }
           return null;
@@ -71,10 +78,24 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const _Splash()),
       GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
-      GoRoute(path: '/auth/sign-in', builder: (_, _) => const SignInScreen()),
-      GoRoute(path: '/auth/sign-up', builder: (_, _) => const SignUpScreen()),
-      GoRoute(path: '/auth/verify', builder: (_, _) => const VerifyEmailScreen()),
-      GoRoute(path: '/auth/reset', builder: (_, _) => const ResetPasswordScreen()),
+      GoRoute(
+        path: '/auth/email',
+        builder: (_, s) =>
+            EmailEntryScreen(purpose: s.extra is AuthPurpose ? s.extra! as AuthPurpose : AuthPurpose.signIn),
+      ),
+      GoRoute(path: '/auth/restore', builder: (_, _) => const RestoreAccountScreen()),
+      GoRoute(
+        path: '/auth/code',
+        builder: (_, s) {
+          // Router refreshes (auth state changes) can rebuild this page without
+          // `extra`; reuse the last arguments instead of crashing.
+          if (s.extra is (String, AuthPurpose, Duration)) _lastCodeArgs = s.extra! as (String, AuthPurpose, Duration);
+          final args = _lastCodeArgs;
+          if (args == null) return const EmailEntryScreen(purpose: AuthPurpose.signIn);
+          final (email, purpose, cooldown) = args;
+          return CodeEntryScreen(email: email, purpose: purpose, cooldown: cooldown);
+        },
+      ),
       GoRoute(path: '/setup/create', builder: (_, _) => const CreateVaultScreen()),
       GoRoute(path: '/setup/remote', builder: (_, _) => const RemoteSetupScreen()),
       GoRoute(path: '/lock', builder: (_, _) => const LockScreen()),
@@ -83,9 +104,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(
             routes: [GoRoute(path: '/vault', builder: (_, _) => const VaultScreen())],
-          ),
-          StatefulShellBranch(
-            routes: [GoRoute(path: '/authenticator', builder: (_, _) => const AuthenticatorScreen())],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/generator', builder: (_, _) => const GeneratorScreen())],
@@ -139,6 +157,6 @@ class _Splash extends StatelessWidget {
   const _Splash();
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Center(child: Icon(Icons.shield_rounded, size: 72, color: Theme.of(context).colorScheme.primary)),
+    body: const AuroraBackground(child: Center(child: VaultEmblem(size: 110, busy: true))),
   );
 }

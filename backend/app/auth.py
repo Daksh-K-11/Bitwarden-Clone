@@ -21,7 +21,7 @@ _firebase_lock = threading.Lock()
 _firebase_ready = False
 
 
-def _ensure_firebase(settings: Settings) -> None:
+def ensure_firebase(settings: Settings) -> None:
     global _firebase_ready
     if _firebase_ready:
         return
@@ -30,8 +30,18 @@ def _ensure_firebase(settings: Settings) -> None:
             return
         import firebase_admin
 
+        from pathlib import Path
+
+        from firebase_admin import credentials
+
         options = {"projectId": settings.firebase_project_id} if settings.firebase_project_id else None
-        firebase_admin.initialize_app(options=options)
+        cred = None
+        if settings.google_application_credentials:
+            path = Path(settings.google_application_credentials)
+            if not path.is_absolute():
+                path = Path(__file__).resolve().parents[1] / path
+            cred = credentials.Certificate(str(path))
+        firebase_admin.initialize_app(cred, options=options)
         _firebase_ready = True
 
 
@@ -39,6 +49,8 @@ def _ensure_firebase(settings: Settings) -> None:
 class CurrentUser:
     uid: str
     email_verified: bool
+    email: str = ""
+    pending_deletion: bool = False
 
 
 class TokenVerifier:
@@ -48,7 +60,7 @@ class TokenVerifier:
         self.settings = settings
 
     def verify_id_token(self, token: str) -> CurrentUser:
-        _ensure_firebase(self.settings)
+        ensure_firebase(self.settings)
         from firebase_admin import auth
 
         try:
@@ -58,10 +70,15 @@ class TokenVerifier:
         except Exception as exc:  # noqa: BLE001 - never echo token details
             log.info("id token rejected: %s", type(exc).__name__)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired credentials") from None
-        return CurrentUser(uid=claims["uid"], email_verified=bool(claims.get("email_verified")))
+        return CurrentUser(
+            uid=claims["uid"],
+            email_verified=bool(claims.get("email_verified")),
+            email=(claims.get("email") or "").lower(),
+            pending_deletion=claims.get("pendingDeletion") is True,
+        )
 
     def verify_app_check(self, token: str) -> None:
-        _ensure_firebase(self.settings)
+        ensure_firebase(self.settings)
         from firebase_admin import app_check
 
         try:
@@ -112,4 +129,11 @@ def current_user(
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing App Check token")
         verifier.verify_app_check(x_firebase_appcheck)
     rate_limiter.check(user.uid, settings.rate_limit_per_minute)
+    return user
+
+
+def active_user(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+    """Like current_user, but refuses accounts scheduled for deletion."""
+    if user.pending_deletion:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is scheduled for deletion")
     return user

@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/common_widgets.dart';
+import '../../../app/ui/effects.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../domain/generators.dart';
@@ -105,8 +107,30 @@ class GeneratorScreen extends StatelessWidget {
   const GeneratorScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Generator')),
-    body: const GeneratorBody(),
+    backgroundColor: Colors.transparent,
+    body: SafeArea(
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Generate', style: context.t.headlineLarge).enter(0),
+                const SizedBox(height: 6),
+                Text(
+                  'Strong, random values from your device\'s secure random source.',
+                  style: context.t.bodySmall?.copyWith(color: context.c.textMuted),
+                ).enter(1),
+              ],
+            ),
+          ),
+          const Expanded(child: GeneratorBody()),
+        ],
+      ),
+    ),
   );
 }
 
@@ -119,12 +143,12 @@ class GeneratorBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final st = ref.watch(generatorProvider);
     final ctrl = ref.read(generatorProvider.notifier);
-    final s = Theme.of(context).colorScheme;
     final bits = ctrl.entropy();
 
     return ListView(
       controller: scrollController,
-      padding: const EdgeInsets.all(AppTheme.space4),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 150),
+      physics: const BouncingScrollPhysics(),
       children: [
         SegmentedButton<GeneratorKind>(
           segments: const [
@@ -137,64 +161,39 @@ class GeneratorBody extends ConsumerWidget {
           onSelectionChanged: (k) => ctrl.update((x) => x.copyWith(kind: k.first)),
         ),
         const SizedBox(height: AppTheme.space4),
-        Card(
-          color: s.primaryContainer.withValues(alpha: 0.35),
-          child: Padding(
-            padding: const EdgeInsets.all(AppTheme.space4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (ctrl.error != null) Text(ctrl.error!, style: TextStyle(color: s.error)) else SecretText(st.value),
-                if (st.kind != GeneratorKind.username) ...[
-                  const SizedBox(height: AppTheme.space2),
-                  StrengthMeter(password: st.value, showFeedback: false),
-                  Text('Random entropy ≈ ${bits.round()} bits', style: Theme.of(context).textTheme.bodySmall),
-                ],
-                const SizedBox(height: AppTheme.space3),
-                Row(
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'Regenerate',
-                      icon: const Icon(Icons.refresh_rounded),
-                      onPressed: ctrl.regenerate,
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      tooltip: 'Copy',
-                      icon: const Icon(Icons.copy_rounded),
-                      onPressed: () => copySecret(
-                        context,
-                        ref,
-                        st.value,
-                        st.kind == GeneratorKind.username ? 'Username' : 'Password',
-                        sensitive: st.kind != GeneratorKind.username,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (onUse == null)
-                      TextButton.icon(
-                        icon: const Icon(Icons.save_outlined),
-                        label: const Text('Save as login'),
-                        onPressed: st.value.isEmpty
-                            ? null
-                            : () => context.push(
-                                '/item/new?type=login',
-                                // Secrets travel in `extra`, never in the URL.
-                                extra: {st.kind == GeneratorKind.username ? 'username' : 'password': st.value},
-                              ),
-                      ),
-                    if (onUse != null)
-                      FilledButton(
-                        style: FilledButton.styleFrom(minimumSize: const Size(100, 44)),
-                        onPressed: st.value.isEmpty ? null : () => onUse!(st.value),
-                        child: const Text('Use'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+        _GeneratorDisplay(
+          value: st.value,
+          error: ctrl.error,
+          bits: bits,
+          showStrength: st.kind != GeneratorKind.username,
+          onRegenerate: () {
+            HapticFeedback.lightImpact();
+            ctrl.regenerate();
+          },
+          onCopy: () => copySecret(
+            context,
+            ref,
+            st.value,
+            st.kind == GeneratorKind.username ? 'Username' : 'Password',
+            sensitive: st.kind != GeneratorKind.username,
           ),
-        ),
+          trailing: onUse == null
+              ? TextButton.icon(
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Save as login'),
+                  onPressed: st.value.isEmpty
+                      ? null
+                      : () => context.push(
+                          '/item/new?type=login',
+                          // Secrets travel in `extra`, never in the URL.
+                          extra: {st.kind == GeneratorKind.username ? 'username' : 'password': st.value},
+                        ),
+                )
+              : SizedBox(
+                  width: 110,
+                  child: GradientButton(label: 'Use', onPressed: st.value.isEmpty ? null : () => onUse!(st.value)),
+                ),
+        ).enter(1),
         const SizedBox(height: AppTheme.space3),
         ...switch (st.kind) {
           GeneratorKind.password => _passwordOptions(
@@ -409,4 +408,140 @@ class GeneratorBody extends ConsumerWidget {
         ],
       ),
   ];
+}
+
+/// Hero display of the generated value: decodes from random glyphs on every
+/// regeneration; the refresh button spins.
+class _GeneratorDisplay extends StatefulWidget {
+  const _GeneratorDisplay({
+    required this.value,
+    required this.error,
+    required this.bits,
+    required this.showStrength,
+    required this.onRegenerate,
+    required this.onCopy,
+    required this.trailing,
+  });
+  final String value;
+  final String? error;
+  final double bits;
+  final bool showStrength;
+  final VoidCallback onRegenerate;
+  final VoidCallback onCopy;
+  final Widget trailing;
+
+  @override
+  State<_GeneratorDisplay> createState() => _GeneratorDisplayState();
+}
+
+class _GeneratorDisplayState extends State<_GeneratorDisplay> {
+  double _turns = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Panel(
+      padding: const EdgeInsets.all(18),
+      gradient: LinearGradient(
+        colors: [
+          c.accent.withValues(alpha: context.isDark ? 0.20 : 0.10),
+          c.surface1,
+          c.accent2.withValues(alpha: 0.08),
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: widget.error != null
+                ? Text(
+                    widget.error!,
+                    style: TextStyle(color: c.danger, fontWeight: FontWeight.w600),
+                  )
+                : ScrambleText(
+                    widget.value,
+                    style: TextStyle(
+                      fontFamily: 'JetBrainsMono',
+                      fontSize: widget.value.length > 28 ? 18 : 22,
+                      fontWeight: FontWeight.w600,
+                      height: 1.45,
+                      color: c.text,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+          ),
+          if (widget.showStrength) ...[
+            StrengthMeter(password: widget.value, showFeedback: false),
+            const SizedBox(height: 4),
+            Text(
+              '≈ ${widget.bits.round()} bits of randomness',
+              style: context.t.labelSmall?.copyWith(color: c.textFaint),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _RoundButton(
+                tooltip: 'Regenerate',
+                filled: true,
+                onTap: () {
+                  setState(() => _turns += 1);
+                  widget.onRegenerate();
+                },
+                child: AnimatedRotation(
+                  turns: _turns,
+                  duration: const Duration(milliseconds: 600),
+                  curve: Motion.emphasized,
+                  child: const Icon(Icons.refresh_rounded, color: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _RoundButton(
+                tooltip: 'Copy',
+                onTap: widget.onCopy,
+                child: Icon(Icons.content_copy_rounded, color: c.text),
+              ),
+              const Spacer(),
+              widget.trailing,
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({required this.tooltip, required this.onTap, required this.child, this.filled = false});
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Tooltip(
+      message: tooltip,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            gradient: filled ? c.accentGradient : null,
+            color: filled ? null : c.surface2,
+            borderRadius: BorderRadius.circular(16),
+            border: filled ? null : Border.all(color: c.hairline),
+            boxShadow: filled ? [BoxShadow(color: c.glow, blurRadius: 18, spreadRadius: -6)] : null,
+          ),
+          alignment: Alignment.center,
+          child: child,
+        ),
+      ),
+    );
+  }
 }

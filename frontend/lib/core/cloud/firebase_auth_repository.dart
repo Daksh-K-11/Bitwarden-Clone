@@ -1,13 +1,30 @@
+import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'cloud_interfaces.dart';
 
-/// Firebase Authentication identifies the *account*. It is completely
-/// separate from the master password, which never reaches Firebase.
+/// Passwordless account sign-in.
+///
+/// 1. `requestCode` asks the Citadel broker to email a one-time 6-digit code.
+/// 2. `verifyCode` sends the code back; the broker returns a Firebase custom
+///    token, which we exchange for a normal (persistent) Firebase session.
+///
+/// The account identity is the email address. The master password is not
+/// involved here and never reaches Firebase or the broker.
 class FirebaseAuthRepository implements AuthRepository {
-  FirebaseAuthRepository(this._auth);
+  FirebaseAuthRepository(this._auth, {required String apiBaseUrl, Dio? dio})
+    : _api =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: apiBaseUrl,
+              connectTimeout: const Duration(seconds: 12),
+              receiveTimeout: const Duration(seconds: 25),
+            ),
+          );
 
   final FirebaseAuth _auth;
+  final Dio _api;
 
   @override
   bool get available => true;
@@ -21,66 +38,102 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Stream<CloudUser?> authStateChanges() => _auth.userChanges().map(_map);
 
-  Future<T> _guard<T>(Future<T> Function() fn) async {
+  Never _apiError(DioException e) {
+    final data = e.response?.data;
+    final detail = data is Map ? data['detail'] : null;
+    if (detail is String && detail.isNotEmpty) throw CloudAuthException('${e.response?.statusCode}', detail);
+    if (e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout) {
+      throw const CloudAuthException('network', 'Could not reach the Citadel server. Check your connection.');
+    }
+    throw CloudAuthException('${e.response?.statusCode ?? 'error'}', 'Something went wrong. Please try again.');
+  }
+
+  @override
+  Future<Duration> requestCode(String email) async {
     try {
-      return await fn();
-    } on FirebaseAuthException catch (e) {
-      throw CloudAuthException(e.code, _friendly(e.code));
+      final r = await _api.post<Map<String, dynamic>>('/v1/auth/email/start', data: {'email': email.trim()});
+      return Duration(seconds: (r.data?['cooldown'] as num?)?.toInt() ?? 60);
+    } on DioException catch (e) {
+      _apiError(e);
     }
   }
 
-  static String _friendly(String code) => switch (code) {
-    'invalid-email' => 'That email address is not valid.',
-    'user-disabled' => 'This account has been disabled.',
-    'user-not-found' || 'wrong-password' || 'invalid-credential' => 'Incorrect email or password.',
-    'email-already-in-use' => 'An account already exists for that email.',
-    'weak-password' => 'Choose a stronger account password (at least 8 characters).',
-    'too-many-requests' => 'Too many attempts. Try again later.',
-    'network-request-failed' => 'No network connection.',
-    'requires-recent-login' => 'Please sign in again to continue.',
-    _ => 'Authentication failed ($code).',
-  };
-
   @override
-  Future<CloudUser> signUp(String email, String accountPassword) => _guard(() async {
-    final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: accountPassword);
-    await cred.user!.sendEmailVerification();
-    return _map(cred.user)!;
-  });
-
-  @override
-  Future<CloudUser> signIn(String email, String accountPassword) => _guard(() async {
-    final cred = await _auth.signInWithEmailAndPassword(email: email.trim(), password: accountPassword);
-    return _map(cred.user)!;
-  });
-
-  @override
-  Future<void> sendEmailVerification() => _guard(() async => _auth.currentUser?.sendEmailVerification());
-
-  @override
-  Future<CloudUser?> reload() => _guard(() async {
-    await _auth.currentUser?.reload();
-    // Force a new ID token so the email_verified claim reaches security rules.
-    await _auth.currentUser?.getIdToken(true);
-    return _map(_auth.currentUser);
-  });
-
-  @override
-  Future<void> sendPasswordReset(String email) => _guard(() => _auth.sendPasswordResetEmail(email: email.trim()));
-
-  @override
-  Future<void> reauthenticate(String accountPassword) => _guard(() async {
-    final user = _auth.currentUser;
-    if (user == null || user.email == null) {
-      throw const CloudAuthException('no-user', 'Not signed in.');
+  Future<CodeVerification> verifyCode(String email, String code) async {
+    try {
+      final r = await _api.post<Map<String, dynamic>>(
+        '/v1/auth/email/verify',
+        data: {'email': email.trim(), 'code': code},
+      );
+      final pending = r.data!['pendingDeletion'];
+      return CodeVerification(
+        token: r.data!['customToken'] as String,
+        pendingDeletionUntil: pending is Map ? DateTime.tryParse(pending['purgeAt'] as String? ?? '')?.toLocal() : null,
+      );
+    } on DioException catch (e) {
+      _apiError(e);
     }
-    await user.reauthenticateWithCredential(
-      EmailAuthProvider.credential(email: user.email!, password: accountPassword),
-    );
-  });
+  }
 
   @override
-  Future<void> deleteUser() => _guard(() async => _auth.currentUser?.delete());
+  Future<CloudUser> signInWithToken(String token) async {
+    try {
+      final cred = await _auth.signInWithCustomToken(token);
+      // Refresh so the email / email_verified claims reach the security rules.
+      await cred.user?.getIdToken(true);
+      return _map(_auth.currentUser)!;
+    } on FirebaseAuthException catch (e) {
+      throw CloudAuthException(e.code, switch (e.code) {
+        'network-request-failed' => 'No network connection.',
+        'configuration-not-found' => 'Firebase Authentication is not enabled for this project yet.',
+        _ => 'Sign-in failed (${e.code}).',
+      });
+    }
+  }
+
+  Future<Map<String, dynamic>?> _authedPost(String path, [Map<String, Object>? body]) async {
+    final token = await idToken(forceRefresh: true);
+    if (token == null) throw const CloudAuthException('no-user', 'Not signed in.');
+    try {
+      final r = await _api.post<Map<String, dynamic>>(
+        path,
+        data: body ?? const <String, Object>{},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return r.data;
+    } on DioException catch (e) {
+      _apiError(e);
+    }
+  }
+
+  @override
+  Future<DateTime> deleteAccount(String code) async {
+    final r = await _authedPost('/v1/account/delete', {'code': code});
+    // The server revoked all sessions; drop ours too.
+    await _auth.signOut();
+    return DateTime.tryParse(r?['purgeAt'] as String? ?? '')?.toLocal() ?? DateTime.now().add(const Duration(days: 30));
+  }
+
+  @override
+  Future<void> restoreAccount() async {
+    await _authedPost('/v1/account/restore');
+    // New ID token without the pendingDeletion claim (rules unlock the data).
+    await _auth.currentUser?.getIdToken(true);
+  }
+
+  @override
+  Future<void> startFresh() async {
+    await _authedPost('/v1/account/start-fresh');
+    await _auth.currentUser?.getIdToken(true);
+  }
+
+  @override
+  Future<CloudUser?> reload() async {
+    await _auth.currentUser?.reload();
+    return _map(_auth.currentUser);
+  }
 
   @override
   Future<void> signOut() => _auth.signOut();
@@ -89,7 +142,7 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<String?> idToken({bool forceRefresh = false}) async => _auth.currentUser?.getIdToken(forceRefresh);
 }
 
-/// Used when Firebase is not configured: the app runs fully offline.
+/// Used when Firebase / the broker are not configured: the app runs offline.
 class UnavailableAuthRepository implements AuthRepository {
   const UnavailableAuthRepository();
 
@@ -102,19 +155,19 @@ class UnavailableAuthRepository implements AuthRepository {
   @override
   Stream<CloudUser?> authStateChanges() => Stream.value(null);
   @override
-  Future<CloudUser> signUp(String email, String accountPassword) async => _no();
+  Future<Duration> requestCode(String email) async => _no();
   @override
-  Future<CloudUser> signIn(String email, String accountPassword) async => _no();
+  Future<CodeVerification> verifyCode(String email, String code) async => _no();
   @override
-  Future<void> sendEmailVerification() async => _no();
+  Future<CloudUser> signInWithToken(String token) async => _no();
+  @override
+  Future<DateTime> deleteAccount(String code) async => _no();
+  @override
+  Future<void> restoreAccount() async => _no();
+  @override
+  Future<void> startFresh() async => _no();
   @override
   Future<CloudUser?> reload() async => null;
-  @override
-  Future<void> sendPasswordReset(String email) async => _no();
-  @override
-  Future<void> reauthenticate(String accountPassword) async => _no();
-  @override
-  Future<void> deleteUser() async => _no();
   @override
   Future<void> signOut() async {}
   @override

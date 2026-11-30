@@ -42,24 +42,33 @@ on the device, cloud sign-in/sync are hidden.
 
 ## 3. Enable the cloud (Firebase)
 
-1. Create a Firebase project. Enable **Authentication › Email/Password** and
-   **Cloud Firestore** (production mode).
-2. Register the Android app with package name **`app.citadel.vault`**.
-3. Generate `lib/firebase_options.dart`:
-   ```powershell
-   dart pub global activate flutterfire_cli
-   npm install -g firebase-tools; firebase login
-   cd frontend; flutterfire configure --project=<project-id> --platforms=android,ios
-   ```
-4. Deploy rules and indexes:
-   ```powershell
-   cd firebase; copy .firebaserc.example .firebaserc   # set your project id
-   npm install; npx firebase deploy --only firestore:rules,firestore:indexes
-   ```
-5. **App Check** (recommended): register Play Integrity for the Android app. For
-   debug builds, copy the debug token printed in logcat (`DebugAppCheckProvider`)
-   into the console. Turn on enforcement for Firestore once both work.
-6. Test the rules locally at any time: `cd firebase; npm run test:rules`.
+Sign-in is passwordless (email + 6-digit code), so no auth provider needs to be
+enabled - but Authentication itself must be initialized.
+
+1. Firebase console: **Authentication > Get started** (no provider needed) and
+   **Firestore Database > Create database** (production mode).
+2. Put the Admin SDK service account at `backend/service-account.json`
+   (Project settings > Service accounts > Generate new private key). It is
+   git-ignored.
+3. Register the Android app and generate `lib/firebase_options.dart` +
+   `android/app/google-services.json` (package **`app.citadel.vault`**) -
+   either with `flutterfire configure` or via the Firebase Management API with
+   the service account (this is how the current files were produced).
+4. Deploy the security rules: `.\scripts\deploy_firebase.ps1`
+   (test them first: `cd firebase; npm run test:rules`).
+5. **App Check** (recommended later): register Play Integrity; for debug builds
+   add the debug token from logcat; then enable enforcement.
+
+### Email codes (Gmail SMTP)
+
+1. On the Google account that will send the emails, turn on 2-Step Verification.
+2. Create an App Password: <https://myaccount.google.com/apppasswords>.
+3. In `backend/.env` set `SMTP_USER=<that gmail address>` and
+   `SMTP_PASSWORD=<the 16-character app password>` (keep `SMTP_HOST=smtp.gmail.com`,
+   `SMTP_PORT=465`). `OTP_PEPPER` must be a long random hex string.
+4. Restart the broker. Without SMTP credentials and with `ENV=dev`, codes are
+   printed in the broker terminal instead of being emailed (development only).
+   Gmail allows roughly 500 messages/day.
 
 ## 4. Attachments & cloud backups (Cloudflare R2)
 

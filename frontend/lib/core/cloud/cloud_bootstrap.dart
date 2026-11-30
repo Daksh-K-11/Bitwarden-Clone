@@ -18,7 +18,9 @@ class CloudConfig {
   final bool firebaseReady;
   final String apiBaseUrl;
 
-  bool get objectStorageReady => firebaseReady && apiBaseUrl.isNotEmpty;
+  /// Email-code sign-in needs both Firebase and the Citadel broker.
+  bool get signInReady => firebaseReady && apiBaseUrl.isNotEmpty;
+  bool get objectStorageReady => signInReady;
 }
 
 /// Initialises Firebase if `firebase_options.dart` has been generated.

@@ -41,12 +41,7 @@ class FoldersScreen extends ConsumerWidget {
           builder: (c) => SimpleDialog(
             title: Text('Delete "${f.name}"?'),
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text(
-                  '$n item(s) are in this folder. Items are never deleted with a folder - where should they go?',
-                ),
-              ),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text('Move its $n item(s) to:')),
               SimpleDialogOption(onPressed: () => Navigator.pop(c, ''), child: const Text('No folder')),
               for (final o in others)
                 SimpleDialogOption(onPressed: () => Navigator.pop(c, o.id), child: Text(folderPath(o.id, vault))),

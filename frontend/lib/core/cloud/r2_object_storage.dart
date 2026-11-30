@@ -114,9 +114,6 @@ class R2ObjectStorage implements ObjectStorage {
   Future<void> delete(ObjectKind kind, String objectId) =>
       _retry(() => _broker('/v1/storage/delete', {'kind': kind.name, 'objectId': objectId}));
 
-  @override
-  Future<void> deleteAll() => _retry(() => _broker('/v1/account/purge-objects', {'confirm': true}));
-
   static Future<String> sha256OfFile(File f) async => (await sha256.bind(f.openRead()).first).toString();
 }
 
@@ -142,6 +139,4 @@ class UnavailableObjectStorage implements ObjectStorage {
   }) async => _no();
   @override
   Future<void> delete(ObjectKind kind, String objectId) async => _no();
-  @override
-  Future<void> deleteAll() async {}
 }

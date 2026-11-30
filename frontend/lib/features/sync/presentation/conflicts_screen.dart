@@ -42,10 +42,7 @@ class ConflictsScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(AppTheme.space4),
             children: [
-              const Text(
-                'These items were edited on this device and another device at the same time. The other device\'s '
-                'version is shown in your vault; your version from this device was kept safely here.',
-              ),
+              const Text('Edited on two devices at once. Your vault shows the other version; yours is kept here.'),
               const SizedBox(height: AppTheme.space4),
               for (final SyncConflict c in list)
                 Builder(

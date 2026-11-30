@@ -15,6 +15,14 @@ class CloudUser {
   final bool emailVerified;
 }
 
+class CodeVerification {
+  const CodeVerification({required this.token, this.pendingDeletionUntil});
+  final String token;
+
+  /// Non-null if this account was deleted and is still restorable.
+  final DateTime? pendingDeletionUntil;
+}
+
 class CloudAuthException implements Exception {
   const CloudAuthException(this.code, this.message);
   final String code;
@@ -24,17 +32,35 @@ class CloudAuthException implements Exception {
 }
 
 /// Account authentication (identity only - never the vault key).
+/// Passwordless: email + one-time code issued by the Citadel broker.
 abstract interface class AuthRepository {
   bool get available;
   CloudUser? get currentUser;
   Stream<CloudUser?> authStateChanges();
-  Future<CloudUser> signUp(String email, String accountPassword);
-  Future<CloudUser> signIn(String email, String accountPassword);
-  Future<void> sendEmailVerification();
+
+  /// Emails a one-time 6-digit sign-in code. Returns the resend cooldown.
+  Future<Duration> requestCode(String email);
+
+  /// Verifies the code (creating the account if new) and returns a sign-in
+  /// token plus whether the account is scheduled for deletion. There is no
+  /// account password: the email code proves identity, the master password
+  /// (never sent anywhere) protects the vault.
+  Future<CodeVerification> verifyCode(String email, String code);
+
+  /// Completes sign-in with the token from [verifyCode].
+  Future<CloudUser> signInWithToken(String token);
+
+  /// Schedules account deletion (30-day grace period; needs a fresh code).
+  /// Returns when the data will be permanently erased.
+  Future<DateTime> deleteAccount(String code);
+
+  /// Cancels a scheduled deletion (data comes back intact).
+  Future<void> restoreAccount();
+
+  /// Permanently erases the scheduled-for-deletion data now and continues
+  /// with an empty account on the same email.
+  Future<void> startFresh();
   Future<CloudUser?> reload();
-  Future<void> sendPasswordReset(String email);
-  Future<void> reauthenticate(String accountPassword);
-  Future<void> deleteUser();
   Future<void> signOut();
   Future<String?> idToken({bool forceRefresh = false});
 }
@@ -225,5 +251,4 @@ abstract interface class ObjectStorage {
     void Function(int received, int total)? onProgress,
   });
   Future<void> delete(ObjectKind kind, String objectId);
-  Future<void> deleteAll();
 }
