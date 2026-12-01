@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from contextlib import asynccontextmanager
 from enum import Enum
 from functools import lru_cache
@@ -22,7 +23,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from .account_deletion import DeletionService, FirestoreDeletionStore
-from .auth import CurrentUser, active_user, current_user, ensure_firebase, rate_limiter
+from .auth import CurrentUser, active_user, current_user, ensure_firebase, rate_limiter, require_app_check
 from .config import Settings, get_settings
 from .email_otp import (
     ConsoleMailer,
@@ -34,6 +35,8 @@ from .email_otp import (
     normalize_email,
 )
 from .storage import ObjectStore, R2Store
+from .devices import SIGNED_OUT, DeviceDirectory, FirestoreDeviceDirectory, is_active, verify_bind
+from .tombstones import FirestoreTombstoneStore, TombstoneCollector
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("citadel.api")
@@ -48,7 +51,8 @@ async def lifespan(_app: FastAPI):
 
 
 async def _jobs_loop(settings: Settings) -> None:
-    """Reminder emails and permanent purges for accounts pending deletion."""
+    """Deletion reminders/purges (every interval) and tombstone GC (daily)."""
+    last_sweep = 0.0
     while True:
         try:
             result = await run_in_threadpool(_deletion_service(id(settings)).run_due)
@@ -56,7 +60,19 @@ async def _jobs_loop(settings: Settings) -> None:
                 log.info("deletion jobs: %s", result)
         except Exception as exc:  # noqa: BLE001
             log.error("deletion jobs failed: %s", type(exc).__name__)
+        if time.time() - last_sweep >= settings.tombstone_sweep_interval_hours * 3600:
+            try:
+                result = await run_in_threadpool(_tombstone_collector(settings).run)
+                log.info("tombstone sweep: %s", result)
+                last_sweep = time.time()
+            except Exception as exc:  # noqa: BLE001
+                log.error("tombstone sweep failed: %s", type(exc).__name__)
         await asyncio.sleep(settings.jobs_interval_seconds)
+
+
+def _tombstone_collector(settings: Settings) -> TombstoneCollector:
+    ensure_firebase(settings)
+    return TombstoneCollector(FirestoreTombstoneStore(), settings.tombstone_ttl_days)
 
 
 app = FastAPI(
@@ -119,6 +135,14 @@ class EmailStartRequest(BaseModel):
 class EmailVerifyRequest(BaseModel):
     email: str = Field(max_length=254)
     code: str = Field(max_length=12)
+    # The signing-in device; the session is bound to it.
+    deviceId: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+class BindRequest(BaseModel):
+    deviceId: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    ts: int
+    sig: str = Field(max_length=200)
 
 
 class DeleteAccountRequest(BaseModel):
@@ -195,10 +219,22 @@ def healthz():
     return {"status": "ok"}
 
 
+def get_devices(settings: Settings = Depends(get_settings)) -> DeviceDirectory:
+    ensure_firebase(settings)
+    return FirestoreDeviceDirectory()
+
+
+def bound_user(user: CurrentUser = Depends(active_user), devices: DeviceDirectory = Depends(get_devices)) -> CurrentUser:
+    """Active account *and* a session bound to a registered, non-revoked device."""
+    if not is_active(devices, user.uid, user.device_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, SIGNED_OUT)
+    return user
+
+
 @app.post("/v1/storage/upload-url")
 def upload_url(
     req: UploadRequest,
-    user: CurrentUser = Depends(active_user),
+    user: CurrentUser = Depends(bound_user),
     settings: Settings = Depends(get_settings),
     store: ObjectStore = Depends(get_store),
 ):
@@ -216,7 +252,7 @@ def upload_url(
 @app.post("/v1/storage/download-url")
 def download_url(
     req: ObjectRequest,
-    user: CurrentUser = Depends(active_user),
+    user: CurrentUser = Depends(bound_user),
     settings: Settings = Depends(get_settings),
     store: ObjectStore = Depends(get_store),
 ):
@@ -229,7 +265,7 @@ def download_url(
 @app.post("/v1/storage/delete")
 def delete_object(
     req: ObjectRequest,
-    user: CurrentUser = Depends(active_user),
+    user: CurrentUser = Depends(bound_user),
     store: ObjectStore = Depends(get_store),
 ):
     store.delete(object_key(user.uid, req.kind, req.objectId))
@@ -242,7 +278,12 @@ def delete_object(
 
 
 @app.post("/v1/auth/email/start")
-async def email_start(req: EmailStartRequest, request: Request, otp: OtpService = Depends(get_otp)):
+async def email_start(
+    req: EmailStartRequest,
+    request: Request,
+    otp: OtpService = Depends(get_otp),
+    _: None = Depends(require_app_check),
+):
     """Emails a 6-digit sign-in code. Same response for new and existing accounts."""
     rate_limiter.check(f"ip-start:{_client_ip(request)}", 10)
     return await run_in_threadpool(otp.start, req.email)
@@ -252,17 +293,35 @@ async def email_start(req: EmailStartRequest, request: Request, otp: OtpService 
 async def email_verify(
     req: EmailVerifyRequest,
     request: Request,
+    _: None = Depends(require_app_check),
     otp: OtpService = Depends(get_otp),
     deletion: DeletionService = Depends(get_deletion),
 ):
     """Exchanges a valid code for a Firebase custom token (creates the account if new)."""
     rate_limiter.check(f"ip-verify:{_client_ip(request)}", 30)
     uid = await run_in_threadpool(otp.verify, req.email, req.code)
-    token = await run_in_threadpool(otp.identity.custom_token, uid)
+    token = await run_in_threadpool(otp.identity.custom_token, uid, req.deviceId)
     pending = await run_in_threadpool(deletion.status, uid)
     log.info("email sign-in uid=%s pendingDeletion=%s", uid, bool(pending))
     # If the account is scheduled for deletion the app asks: restore or start fresh.
     return {"customToken": token, "pendingDeletion": pending}
+
+
+@app.post("/v1/auth/bind")
+async def bind_session(
+    req: BindRequest,
+    user: CurrentUser = Depends(active_user),
+    otp: OtpService = Depends(get_otp),
+    devices: DeviceDirectory = Depends(get_devices),
+):
+    """Binds the caller's session to one of its registered devices. Proof is a
+    fresh signature by that device's key. Returns a new sign-in token that
+    carries the device id; a revoked device can never obtain one."""
+    rate_limiter.check(f"bind:{user.uid}", 10)
+    await run_in_threadpool(verify_bind, devices, user.uid, req.deviceId, req.ts, req.sig, time.time())
+    token = await run_in_threadpool(otp.identity.custom_token, user.uid, req.deviceId)
+    log.info("session bound uid=%s", user.uid)
+    return {"customToken": token}
 
 
 @app.post("/v1/account/delete")

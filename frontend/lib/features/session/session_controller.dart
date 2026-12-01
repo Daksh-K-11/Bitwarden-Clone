@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../sync/background_sync.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -174,6 +175,7 @@ class SessionController extends Notifier<SessionState> {
         await hook();
       } catch (_) {}
     }
+    await BackgroundSync.cancel();
     await ref.read(databaseProvider).wipe();
     final store = ref.read(secureStoreProvider);
     await ref.read(platformSecurityProvider).biometricDeleteKey();

@@ -14,8 +14,11 @@ const payload = Bytes.fromUint8Array(new Uint8Array(64).fill(7));
 
 let env;
 
-const db = (uid, verified = true) =>
-  uid ? env.authenticatedContext(uid, { email_verified: verified }).firestore() : env.unauthenticatedContext().firestore();
+// Sessions are device-bound: tokens carry the device id as `did`.
+const db = (uid, verified = true, did = DEV) =>
+  uid
+    ? env.authenticatedContext(uid, { email_verified: verified, ...(did ? { did } : {}) }).firestore()
+    : env.unauthenticatedContext().firestore();
 
 const record = (rev, extra = {}) => ({
   kind: 'item',
@@ -78,7 +81,7 @@ describe('access control', () => {
     await assertFails(getDoc(doc(db('mallory'), `users/${ALICE}/devices/${DEV}`)));
   });
   test('accounts pending deletion are locked out of their data', async () => {
-    const locked = env.authenticatedContext(ALICE, { email_verified: true, pendingDeletion: true }).firestore();
+    const locked = env.authenticatedContext(ALICE, { email_verified: true, pendingDeletion: true, did: DEV }).firestore();
     await assertFails(getDoc(doc(locked, `users/${ALICE}/records/${REC}`)));
     await assertFails(setDoc(doc(locked, `users/${ALICE}/records/${REC}`), record(1)));
     await assertFails(getDoc(doc(locked, `users/${ALICE}/meta/keys`)));
@@ -167,15 +170,17 @@ describe('devices', () => {
   });
   test('a new device cannot be created already-revoked-false-bypass or with bad keys', async () => {
     const other = '22222222-3333-4444-8555-666666666666';
-    await assertFails(setDoc(doc(db(ALICE), `users/${ALICE}/devices/${other}`), device({ signPublicKey: 'short' })));
-    await assertSucceeds(setDoc(doc(db(ALICE), `users/${ALICE}/devices/${other}`), device()));
+    const otherSession = db(ALICE, true, other);
+    await assertFails(setDoc(doc(otherSession, `users/${ALICE}/devices/${other}`), device({ signPublicKey: 'short' })));
+    await assertSucceeds(setDoc(doc(otherSession, `users/${ALICE}/devices/${other}`), device()));
   });
   test('hardware tag: optional, set once, immutable', async () => {
     const owner = db(ALICE);
     const tag = 'A'.repeat(43) + '=';
     const fresh = '33333333-4444-4555-8666-777777777777';
-    await assertFails(setDoc(doc(owner, `users/${ALICE}/devices/${fresh}`), device({ hwTag: 'short' })));
-    await assertSucceeds(setDoc(doc(owner, `users/${ALICE}/devices/${fresh}`), device({ hwTag: tag })));
+    const freshSession = db(ALICE, true, fresh);
+    await assertFails(setDoc(doc(freshSession, `users/${ALICE}/devices/${fresh}`), device({ hwTag: 'short' })));
+    await assertSucceeds(setDoc(doc(freshSession, `users/${ALICE}/devices/${fresh}`), device({ hwTag: tag })));
     await assertFails(updateDoc(doc(owner, `users/${ALICE}/devices/${fresh}`), { hwTag: 'B'.repeat(43) + '=' }));
     // Backfill on a device that has none.
     await assertSucceeds(updateDoc(doc(owner, `users/${ALICE}/devices/${DEV}`), { hwTag: tag }));
@@ -186,5 +191,54 @@ describe('devices', () => {
     await assertFails(deleteDoc(doc(owner, `users/${ALICE}/records/${REC}`)));
     await assertFails(deleteDoc(doc(owner, `users/${ALICE}/meta/keys`)));
     await assertFails(deleteDoc(doc(owner, `users/${ALICE}`)));
+  });
+});
+
+describe('device-bound sessions', () => {
+  const OTHER = '44444444-5555-4666-8777-888888888888';
+
+  test('a session without a device binding can read or write nothing', async () => {
+    const unbound = db(ALICE, true, null);
+    await assertFails(getDoc(doc(unbound, `users/${ALICE}/records/${REC}`)));
+    await assertFails(getDoc(doc(unbound, `users/${ALICE}/meta/keys`)));
+    await assertFails(getDoc(doc(unbound, `users/${ALICE}/devices/${DEV}`)));
+    await assertFails(setDoc(doc(unbound, `users/${ALICE}/devices/${OTHER}`), device()));
+  });
+
+  test('a revoked device loses read access immediately', async () => {
+    await setDoc(doc(db(ALICE), `users/${ALICE}/records/${REC}`), record(1));
+    await setDoc(doc(db(ALICE), `users/${ALICE}/meta/keys`), keys());
+    await setDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/devices/${OTHER}`), device());
+    // Another device revokes DEV.
+    await assertSucceeds(
+      updateDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/devices/${DEV}`), { revoked: true, revokedAt: serverTimestamp() }),
+    );
+    const revoked = db(ALICE); // still holds a valid token bound to DEV
+    await assertFails(getDoc(doc(revoked, `users/${ALICE}/records/${REC}`)));
+    await assertFails(getDoc(doc(revoked, `users/${ALICE}/meta/keys`)));
+    await assertFails(getDoc(doc(revoked, `users/${ALICE}/devices/${OTHER}`)));
+    // ...and cannot un-revoke itself or re-register under another id.
+    await assertFails(updateDoc(doc(revoked, `users/${ALICE}/devices/${DEV}`), { revoked: false }));
+    const fresh = '55555555-6666-4777-8888-999999999999';
+    await assertFails(setDoc(doc(revoked, `users/${ALICE}/devices/${fresh}`), device()));
+    // The other device is unaffected.
+    await assertSucceeds(getDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/records/${REC}`)));
+  });
+
+  test('a session can only register its own device', async () => {
+    await assertFails(setDoc(doc(db(ALICE), `users/${ALICE}/devices/${OTHER}`), device()));
+    await assertSucceeds(setDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/devices/${OTHER}`), device()));
+  });
+
+  test('a new device can read the key material before registering', async () => {
+    await setDoc(doc(db(ALICE), `users/${ALICE}/meta/keys`), keys());
+    await assertSucceeds(getDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/meta/keys`)));
+  });
+
+  test('records must name the writing session\'s device', async () => {
+    await setDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/devices/${OTHER}`), device());
+    // DEV's session claims to be OTHER: rejected even though OTHER is active.
+    await assertFails(setDoc(doc(db(ALICE), `users/${ALICE}/records/${REC}`), record(1, { deviceId: OTHER })));
+    await assertSucceeds(setDoc(doc(db(ALICE, true, OTHER), `users/${ALICE}/records/${REC}`), record(1, { deviceId: OTHER })));
   });
 });

@@ -88,6 +88,25 @@ class RecentAccess extends Table {
   Set<Column> get primaryKey => {itemId};
 }
 
+/// Remote changes downloaded by background sync while the vault was locked.
+/// Still encrypted and NOT yet trusted: they are authenticated (and checked
+/// for rollback) by the foreground sync at the next unlock before they touch
+/// [VaultRecords].
+class RemoteInbox extends Table {
+  TextColumn get id => text()();
+  IntColumn get kind => intEnum<RecordKind>()();
+  BlobColumn get payload => blob().nullable()();
+  IntColumn get revision => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  IntColumn get keyGeneration => integer().withDefault(const Constant(1))();
+  DateTimeColumn get createdAt => dateTime().nullable()();
+  DateTimeColumn get serverUpdatedAt => dateTime().nullable()();
+  TextColumn get deviceId => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Non-secret settings and sync bookkeeping.
 class KeyValues extends Table {
   TextColumn get key => text()();
@@ -97,7 +116,7 @@ class KeyValues extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [VaultRecords, SyncConflicts, LocalAttachments, RecentAccess, KeyValues])
+@DriftDatabase(tables: [VaultRecords, SyncConflicts, LocalAttachments, RecentAccess, KeyValues, RemoteInbox])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -124,6 +143,9 @@ class AppDatabase extends _$AppDatabase {
         db.execute('PRAGMA secure_delete = ON;');
         db.execute('PRAGMA temp_store = MEMORY;');
         db.execute('PRAGMA journal_mode = WAL;');
+        // Background sync may open a second connection; wait instead of
+        // failing with SQLITE_BUSY.
+        db.execute('PRAGMA busy_timeout = 10000;');
         db.execute('PRAGMA synchronous = FULL;');
         db.execute('PRAGMA foreign_keys = ON;');
         // Fails fast with "file is not a database" on a wrong key.
@@ -137,7 +159,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.memory() => AppDatabase(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -148,9 +170,9 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('CREATE INDEX idx_attachments_item ON local_attachments (item_id);');
     },
     onUpgrade: (m, from, to) async {
-      // Future migrations go here, one `if (from < N)` block per version, each
-      // inside the transaction drift opens for the upgrade. A pre-migration
-      // encrypted backup is taken by the app before opening a newer schema.
+      // One `if (from < N)` block per version, each inside the transaction
+      // drift opens for the upgrade.
+      if (from < 2) await m.createTable(remoteInbox);
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON;');
@@ -174,6 +196,25 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> upsertRecord(VaultRecordsCompanion row) => into(vaultRecords).insertOnConflictUpdate(row);
+
+  // ----------------------------------------------------------- inbox
+
+  /// Stages a remote change, keeping only the newest revision per record.
+  Future<void> stageRemote(RemoteInboxData row) => transaction(() async {
+    final cur = await (select(remoteInbox)..where((r) => r.id.equals(row.id))).getSingleOrNull();
+    if (cur != null && cur.revision >= row.revision) return;
+    await into(remoteInbox).insertOnConflictUpdate(row);
+  });
+
+  Future<List<RemoteInboxData>> inbox() =>
+      (select(remoteInbox)..orderBy([(r) => OrderingTerm.asc(r.serverUpdatedAt), (r) => OrderingTerm.asc(r.id)])).get();
+
+  Future<bool> inboxHas(String id) async =>
+      (await (select(remoteInbox)..where((r) => r.id.equals(id))).getSingleOrNull()) != null;
+
+  /// Removes a staged change once applied, unless a newer one replaced it.
+  Future<void> removeFromInbox(String id, int revision) =>
+      (delete(remoteInbox)..where((r) => r.id.equals(id) & r.revision.isSmallerOrEqualValue(revision))).go();
 
   // ------------------------------------------------------------ key/values
 

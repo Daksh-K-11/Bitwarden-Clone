@@ -225,11 +225,16 @@ However:
 * clients can never hard-delete cloud data (deletes are tombstones; account
   deletion runs server-side), so a stolen or revoked-but-signed-in device cannot
   wipe the cloud copy;
-* rules cannot yet stop a revoked device from *reading* ciphertext with its still
-  valid Firebase session — it is useless without the VEK, but if that device
-  also had the VEK, change your master password **and rotate the vault key**.
-  Binding sessions to device keys (a backend-minted custom token carrying the
-  device id, issued after an Ed25519 challenge) is the planned hardening.
+* **sessions are device-bound**: every sign-in token is minted by our server
+  with the device id (`did` claim). The rules refuse every read and write from
+  a session whose device is revoked, a device can only register under its own
+  session's id, and records must name the writing session's device. Storage
+  grants also require an active device. A session is (re)bound only with a
+  fresh Ed25519 signature by the device's registered key (`/v1/auth/bind`,
+  5-minute window). So revocation cuts off a still-signed-in device at once,
+  and it cannot re-register under a new id. If the revoked device had the
+  vault key, still change your master password **and rotate the vault key**:
+  anything it already downloaded stays on it.
 
 ## 9. Forgotten master password
 
@@ -298,12 +303,9 @@ The broker logs uid, operation and object size only. No favicons are fetched
 
 ## 14. Known limitations / roadmap
 
-* Device-bound sessions for read-side revocation enforcement (§8).
-* Background sync while the app is closed (WorkManager) — sync currently runs
-  in the foreground (on unlock, after edits, on resume/connectivity, every 15 min).
-* Tombstone garbage collection needs a scheduled job (e.g. a Cloud Function
-  deleting tombstones older than 180 days); devices offline longer than that
-  should do a full resync.
+* Background sync is Android-only (iOS needs BGTaskScheduler setup).
+* Rate limits are per server process; use a shared limiter or edge rate
+  limiting when running several instances.
 * iOS native biometric key binding (Keychain `.biometryCurrentSet` access
   control) is not implemented yet; iOS builds fall back to master password/PIN.
 * Optional Google/Apple sign-in, multi-device enrollment by QR approval
@@ -347,3 +349,19 @@ size-bound; no secrets in git history; `pip-audit`: no known vulnerabilities.
 Open items needing an account owner are tracked in `docs/RELEASE_CHECKLIST.md`
 (upload key, HTTPS hosting, App Check enforcement, API-key restriction,
 privacy policy, web account-deletion page, Data safety form).
+
+## 16. Background sync, inbox and tombstone collection (2026-12-01)
+
+* **Locked background sync (Android, WorkManager)**: hourly with network and
+  battery-not-low constraints, plus one run as soon as the network is
+  available after the app closes with edits still queued. It uses only the
+  database key and the cloud session, never the vault key. It uploads queued
+  (already encrypted) edits and downloads incoming changes into an
+  `remote_inbox` table **without decrypting or trusting them**. At the next
+  unlock the foreground sync authenticates each staged change, including the
+  rollback check, before applying it. Conflicts, key rotation, revoked devices
+  and long-offline re-syncs are always left to the unlocked foreground sync.
+* **Tombstone GC**: the server deletes tombstones older than 180 days (daily
+  job). A device whose last pull is older than 150 days does a full re-sync
+  and drops synced records the server no longer has; unsynced local work is
+  kept and uploaded.

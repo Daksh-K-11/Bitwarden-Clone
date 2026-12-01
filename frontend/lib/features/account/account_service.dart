@@ -10,6 +10,7 @@ import '../../core/storage/secure_store.dart';
 import '../../core/util/log.dart';
 import '../attachments/attachment_service.dart';
 import '../backup/backup_service.dart';
+import '../devices/device_identity.dart';
 import '../session/session_controller.dart';
 import '../settings/settings_controller.dart';
 import '../sync/sync_controller.dart';
@@ -70,6 +71,31 @@ class AccountService {
     await registerDevice();
   }
 
+  /// Makes sure the cloud session is bound to this device. Sessions from
+  /// before binding existed are upgraded with proof of this device's key.
+  /// Throws [DeviceRevokedException] when the server says this device is
+  /// revoked, and [CloudAuthException] when the user must sign in again.
+  Future<void> ensureBoundSession() async {
+    final auth = ref.read(authRepositoryProvider);
+    final user = auth.currentUser;
+    if (user == null) return;
+    final identityService = ref.read(deviceIdentityProvider);
+    final id = await identityService.existingDeviceId();
+    if (id == null) {
+      throw const CloudAuthException('unbound', 'Sign in again to keep syncing.');
+    }
+    if (await auth.sessionDeviceId() == id) return;
+    final identity = await identityService.ensure();
+    final proof = await signSessionBind(ref.read(cryptoProvider), identity, user.uid);
+    try {
+      await auth.bindSession(deviceId: id, ts: proof.ts, signature: proof.signature);
+      Log.d('account', 'Session bound to this device');
+    } on CloudAuthException catch (e) {
+      if (e.code == '403') throw const DeviceRevokedException();
+      rethrow;
+    }
+  }
+
   Future<void> registerDevice() async {
     final user = ref.read(authRepositoryProvider).currentUser;
     final remote = ref.read(remoteVaultStoreProvider);
@@ -87,11 +113,7 @@ class AccountService {
     final remote = ref.read(remoteVaultStoreProvider);
     if (tag == null || remote == null) return;
     try {
-      for (final d in await remote.listDevices(uid)) {
-        if (d.deviceId != me.deviceId && !d.revoked && d.hwTag == tag) {
-          await remote.revokeDevice(uid, d.deviceId);
-        }
-      }
+      await retireStaleRegistrations(remote, uid, me);
     } catch (e) {
       Log.w('devices', 'Could not retire stale registrations (${e.runtimeType})');
     }

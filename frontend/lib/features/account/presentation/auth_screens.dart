@@ -217,7 +217,9 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
     });
     try {
       final auth = ref.read(authRepositoryProvider);
-      final result = await auth.verifyCode(widget.email, _code.text);
+      // The session is bound to this device from the start.
+      final device = await ref.read(deviceIdentityProvider).ensure();
+      final result = await auth.verifyCode(widget.email, _code.text, deviceId: device.deviceId);
       if (result.pendingDeletionUntil != null) {
         // Previously deleted account: ask restore vs start fresh first. Set
         // before signing in so the router goes straight to that screen.

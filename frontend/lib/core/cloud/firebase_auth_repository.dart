@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'cloud_interfaces.dart';
@@ -21,7 +22,21 @@ class FirebaseAuthRepository implements AuthRepository {
               connectTimeout: const Duration(seconds: 12),
               receiveTimeout: const Duration(seconds: 25),
             ),
-          );
+          ) {
+    // Proof that requests come from the genuine app (enforced by the server
+    // when it requires App Check).
+    _api.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          try {
+            final token = await FirebaseAppCheck.instance.getToken();
+            if (token != null) options.headers['X-Firebase-AppCheck'] = token;
+          } catch (_) {}
+          handler.next(options);
+        },
+      ),
+    );
+  }
 
   final FirebaseAuth _auth;
   final Dio _api;
@@ -61,11 +76,11 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<CodeVerification> verifyCode(String email, String code) async {
+  Future<CodeVerification> verifyCode(String email, String code, {required String deviceId}) async {
     try {
       final r = await _api.post<Map<String, dynamic>>(
         '/v1/auth/email/verify',
-        data: {'email': email.trim(), 'code': code},
+        data: {'email': email.trim(), 'code': code, 'deviceId': deviceId},
       );
       final pending = r.data!['pendingDeletion'];
       return CodeVerification(
@@ -117,6 +132,23 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<String?> sessionDeviceId() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    final claims = (await user.getIdTokenResult()).claims;
+    final did = claims?['did'];
+    return did is String ? did : null;
+  }
+
+  @override
+  Future<void> bindSession({required String deviceId, required int ts, required String signature}) async {
+    final r = await _authedPost('/v1/auth/bind', {'deviceId': deviceId, 'ts': ts, 'sig': signature});
+    final token = r?['customToken'] as String?;
+    if (token == null) throw const CloudAuthException('error', 'Something went wrong. Please try again.');
+    await signInWithToken(token);
+  }
+
+  @override
   Future<void> restoreAccount() async {
     await _authedPost('/v1/account/restore');
     // New ID token without the pendingDeletion claim (rules unlock the data).
@@ -157,7 +189,11 @@ class UnavailableAuthRepository implements AuthRepository {
   @override
   Future<Duration> requestCode(String email) async => _no();
   @override
-  Future<CodeVerification> verifyCode(String email, String code) async => _no();
+  Future<CodeVerification> verifyCode(String email, String code, {required String deviceId}) async => _no();
+  @override
+  Future<String?> sessionDeviceId() async => null;
+  @override
+  Future<void> bindSession({required String deviceId, required int ts, required String signature}) async => _no();
   @override
   Future<CloudUser> signInWithToken(String token) async => _no();
   @override

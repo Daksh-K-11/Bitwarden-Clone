@@ -58,7 +58,7 @@ class Mailer(Protocol):
 
 class Identity(Protocol):
     def uid_for_email(self, email: str) -> str: ...
-    def custom_token(self, uid: str) -> str: ...
+    def custom_token(self, uid: str, device_id: str | None = None) -> str: ...
     def set_pending_deletion(self, uid: str, pending: bool) -> None: ...
     def revoke_sessions(self, uid: str) -> None: ...
     def purge_data(self, uid: str) -> None: ...
@@ -101,13 +101,14 @@ class FirebaseIdentity:
             log.error("Firebase Authentication not initialized for this project")
             raise HTTPException(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
-                "Sign-in is not enabled on the server yet (Firebase console > Authentication > Get started).",
+                "Sign-in is temporarily unavailable. Please try again later.",
             ) from None
 
-    def custom_token(self, uid: str) -> str:
+    def custom_token(self, uid: str, device_id: str | None = None) -> str:
         from firebase_admin import auth
 
-        token = auth.create_custom_token(uid)
+        # `did` binds the session to one device (see app/devices.py).
+        token = auth.create_custom_token(uid, {"did": device_id} if device_id else None)
         return token.decode() if isinstance(token, bytes) else token
 
     def set_pending_deletion(self, uid: str, pending: bool) -> None:

@@ -14,7 +14,12 @@ rules_version = '2';
 //    device cannot un-revoke itself,
 //  * clients can never hard-delete anything: deletions are tombstones, and
 //    account deletion runs server-side with admin rights. A stolen or
-//    revoked-but-still-signed-in device therefore cannot wipe the cloud copy.
+//    revoked-but-still-signed-in device therefore cannot wipe the cloud copy,
+//  * every session is bound to one device: sign-in tokens are minted by our
+//    server with the device id (`did` claim), and re-binding a session needs
+//    proof of that device's signing key. Once a device is revoked its session
+//    can read nothing more, and it cannot register itself again under a new
+//    id.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -31,6 +36,20 @@ service cloud.firestore {
       return s is string && s.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
     }
 
+    // The device this session is bound to.
+    function sessionDevice() {
+      return request.auth.token.get('did', '');
+    }
+
+    // Owner, with a device-bound session whose device is not revoked. The
+    // device may not be registered yet: a new device reads the key material
+    // before registering itself.
+    function member(uid) {
+      let did = sessionDevice();
+      let path = /databases/$(database)/documents/users/$(uid)/devices/$(did);
+      return isOwner(uid) && isUuid(did) && (!exists(path) || get(path).data.revoked == false);
+    }
+
     function deviceActive(uid, deviceId) {
       let path = /databases/$(database)/documents/users/$(uid)/devices/$(deviceId);
       return exists(path) && get(path).data.revoked == false;
@@ -38,15 +57,15 @@ service cloud.firestore {
 
     match /users/{uid} {
       // The root user doc carries no data.
-      allow read: if isOwner(uid);
+      allow read: if member(uid);
       allow create, update, delete: if false;
 
       // ------------------------------------------------------- key material
       match /meta/{docId} {
-        allow read: if isOwner(uid) && docId == 'keys';
+        allow read: if member(uid) && docId == 'keys';
         allow delete: if false;
-        allow create: if isOwner(uid) && docId == 'keys' && validKeys(request.resource.data);
-        allow update: if isOwner(uid) && docId == 'keys'
+        allow create: if member(uid) && docId == 'keys' && validKeys(request.resource.data);
+        allow update: if member(uid) && docId == 'keys'
           && validKeys(request.resource.data)
           && request.resource.data.vaultId == resource.data.vaultId
           && request.resource.data.keyGeneration >= resource.data.keyGeneration;
@@ -71,18 +90,20 @@ service cloud.firestore {
 
       // ------------------------------------------------------------ records
       match /records/{recordId} {
-        allow read: if isOwner(uid);
+        allow read: if member(uid);
         // Deletes are tombstones (update with deleted=true, payload=null).
         allow delete: if false;
-        allow create: if isOwner(uid)
+        allow create: if member(uid)
           && validRecord(recordId, request.resource.data)
           && request.resource.data.rev == 1
+          && request.resource.data.deviceId == sessionDevice()
           && deviceActive(uid, request.resource.data.deviceId);
-        allow update: if isOwner(uid)
+        allow update: if member(uid)
           && validRecord(recordId, request.resource.data)
           && request.resource.data.rev == resource.data.rev + 1
           && request.resource.data.kind == resource.data.kind
           && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.deviceId == sessionDevice()
           && deviceActive(uid, request.resource.data.deviceId);
 
         function validRecord(id, d) {
@@ -105,10 +126,11 @@ service cloud.firestore {
 
       // ------------------------------------------------------------ devices
       match /devices/{deviceId} {
-        allow read: if isOwner(uid);
+        allow read: if member(uid);
         // Deleting would erase a revocation; never allowed from clients.
         allow delete: if false;
-        allow create: if isOwner(uid) && isUuid(deviceId)
+        // A session can only register its own device.
+        allow create: if member(uid) && isUuid(deviceId) && deviceId == sessionDevice()
           && request.resource.data.keys().hasOnly(['name', 'platform', 'osVersion', 'model', 'createdAt', 'lastActiveAt', 'signPublicKey', 'kxPublicKey', 'registrationSignature', 'revoked', 'hwTag'])
           && (!('hwTag' in request.resource.data) || (request.resource.data.hwTag is string && request.resource.data.hwTag.size() == 44))
           && request.resource.data.name is string && request.resource.data.name.size() <= 80
@@ -121,7 +143,7 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.lastActiveAt == request.time
           && request.resource.data.revoked == false;
-        allow update: if isOwner(uid)
+        allow update: if member(uid)
           // Identity keys and registration are immutable.
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'osVersion', 'lastActiveAt', 'revoked', 'revokedAt', 'hwTag'])
           // The hardware tag can be added once (backfill) but never changed.
@@ -136,9 +158,9 @@ service cloud.firestore {
 
       // ------------------------------------------------------ backup index
       match /backups/{backupId} {
-        allow read: if isOwner(uid);
+        allow read: if member(uid);
         allow delete: if false;
-        allow create: if isOwner(uid) && isUuid(backupId)
+        allow create: if member(uid) && isUuid(backupId)
           && request.resource.data.keys().hasOnly(['createdAt', 'encryptedSize', 'cipherSha256', 'formatVersion', 'deviceId'])
           && request.resource.data.createdAt is timestamp
           && request.resource.data.encryptedSize is int && request.resource.data.encryptedSize > 0

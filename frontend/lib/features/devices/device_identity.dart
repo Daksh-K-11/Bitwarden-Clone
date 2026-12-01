@@ -1,9 +1,9 @@
-import 'package:crypto/crypto.dart' as hashing;
-import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as hashing;
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:uuid/uuid.dart';
 
@@ -54,8 +54,10 @@ class DeviceIdentityService {
   }
 
   /// The stored device id, without creating one.
-  Future<String?> existingDeviceId() async {
-    if (_cached != null) return _cached!.deviceId;
+  Future<String?> existingDeviceId() async => _cached?.deviceId ?? await storedDeviceId(store);
+
+  /// Reads the stored device id without crypto (background isolates).
+  static Future<String?> storedDeviceId(SecureStore store) async {
     final raw = await store.read(SecureKeys.deviceIdentity);
     return raw == null ? null : (jsonDecode(raw) as Map<String, dynamic>)['deviceId'] as String?;
   }
@@ -175,4 +177,35 @@ class DeviceIdentityService {
     _loading = null;
     await store.delete(SecureKeys.deviceIdentity);
   }
+}
+
+/// Signs the session-binding statement the server verifies against this
+/// device's registered public key (see backend `app/devices.py`).
+Future<({int ts, String signature})> signSessionBind(
+  CryptoService crypto,
+  DeviceIdentity id,
+  String uid, {
+  DateTime? now,
+}) async {
+  final ts = (now ?? DateTime.now()).toUtc().millisecondsSinceEpoch ~/ 1000;
+  final stmt = utf8.encode('citadel-session-bind:v1|$uid|${id.deviceId}|$ts');
+  final sig = crypto.signDetached(Uint8List.fromList(stmt), id.signing.secretKey);
+  return (ts: ts, signature: base64.encode(sig));
+}
+
+/// Revokes this device's earlier registrations: other, still-active entries
+/// with the same hardware tag. Their identity keys were wiped (reinstall,
+/// sign-out, account restore), so nothing can ever use them again. Returns
+/// how many were retired.
+Future<int> retireStaleRegistrations(RemoteVaultStore remote, String uid, DeviceRecord me) async {
+  final tag = me.hwTag;
+  if (tag == null) return 0;
+  var retired = 0;
+  for (final d in await remote.listDevices(uid)) {
+    if (d.deviceId != me.deviceId && !d.revoked && d.hwTag == tag) {
+      await remote.revokeDevice(uid, d.deviceId);
+      retired++;
+    }
+  }
+  return retired;
 }

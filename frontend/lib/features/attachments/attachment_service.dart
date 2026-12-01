@@ -52,6 +52,32 @@ final attachmentServiceProvider = Provider(
 ///   R2 at `users/{uid}/attachment/{id}`. The server sees opaque bytes.
 /// * Plaintext is only ever held in memory for previews / saving. The SHA-256
 ///   of the ciphertext is verified before decryption.
+/// Splits a file name into stem and extension: `report.final.pdf` gives
+/// (`report.final`, `.pdf`). Names without a usable extension give ('name', '').
+(String, String) splitFileName(String name) {
+  final base = p.basename(name);
+  final dot = base.lastIndexOf('.');
+  if (dot <= 0 || dot == base.length - 1 || base.length - dot > 10) return (base, '');
+  return (base.substring(0, dot), base.substring(dot));
+}
+
+/// The name the user typed, with [original]'s extension kept so the file
+/// still opens with the right app. Removes path separators and characters
+/// that are invalid in file names, and falls back to [original] if nothing
+/// usable is left.
+String renamedFileName(String input, String original) {
+  final (_, ext) = splitFileName(original);
+  var stem = input.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F\x7F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (ext.isNotEmpty && stem.toLowerCase().endsWith(ext.toLowerCase())) {
+    stem = stem.substring(0, stem.length - ext.length).trimRight();
+  }
+  // No hidden-file or dot-only names, no trailing dots/spaces.
+  stem = stem.replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
+  if (stem.isEmpty) return p.basename(original);
+  if (stem.length > 120) stem = stem.substring(0, 120).trimRight();
+  return '$stem$ext';
+}
+
 class AttachmentService {
   AttachmentService({
     required this.crypto,

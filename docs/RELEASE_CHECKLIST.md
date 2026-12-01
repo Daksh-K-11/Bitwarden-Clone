@@ -52,9 +52,12 @@ any non-HTTPS server address, so the backend must be hosted with TLS.
 
 ## 3. Cloud project hardening (blocker)
 
-- **App Check**: register the Play Integrity provider with your release
-  signing certificate's SHA-256 and turn on **enforcement** for Firestore
-  and Authentication. Then only the genuine app can reach your database.
+- **App Check**: in the console, open App Check and click *Get started* (this
+  enables the API). Register the Android app with the **Play Integrity**
+  provider using the release (and Play App Signing) certificate SHA-256, add
+  debug tokens for development builds, then turn on **enforcement** for
+  Firestore. Set `REQUIRE_APP_CHECK=true` on the server: it then checks every
+  endpoint, including the email sign-in ones.
 - **API key restriction**: in Google Cloud Console > Credentials, restrict the
   Android API key to package `app.citadel.vault` + your signing SHA-1, and to
   the APIs the app uses.

@@ -9,6 +9,7 @@ from app.auth import CurrentUser, TokenVerifier, get_verifier, rate_limiter
 from app.config import Settings, get_settings
 
 OID = "123e4567-e89b-42d3-a456-426614174000"
+DEVICE = "0f0f0f0f-1111-4222-8333-444444444444"
 SHA = "a" * 64
 
 
@@ -18,6 +19,10 @@ class FakeVerifier(TokenVerifier):
 
     def verify_id_token(self, token):
         if token == "alice":
+            return CurrentUser("aliceUid", True, device_id=DEVICE)
+        if token == "alice-revoked-device":
+            return CurrentUser("aliceUid", True, device_id="0f0f0f0f-9999-4222-8333-444444444444")
+        if token == "alice-unbound":
             return CurrentUser("aliceUid", True)
         if token == "unverified":
             return CurrentUser("bobUid", False)
@@ -31,6 +36,17 @@ class FakeVerifier(TokenVerifier):
 class PendingVerifier(FakeVerifier):
     def verify_id_token(self, token):
         return CurrentUser("aliceUid", True, "alice@example.com", pending_deletion=True)
+
+
+class FakeDevices:
+    def __init__(self):
+        self.docs = {
+            ("aliceUid", DEVICE): {"revoked": False},
+            ("aliceUid", "0f0f0f0f-9999-4222-8333-444444444444"): {"revoked": True},
+        }
+
+    def get(self, uid, device_id):
+        return self.docs.get((uid, device_id))
 
 
 class FakeStore:
@@ -63,6 +79,7 @@ def ctx():
     main.app.dependency_overrides[get_settings] = lambda: settings
     main.app.dependency_overrides[get_verifier] = lambda: FakeVerifier()
     main.app.dependency_overrides[main.get_store] = lambda: store
+    main.app.dependency_overrides[main.get_devices] = lambda: FakeDevices()
     rate_limiter._hits.clear()
     yield TestClient(main.app), store, settings
     main.app.dependency_overrides.clear()
@@ -164,3 +181,76 @@ def test_production_is_the_default_env():
     from app.config import Settings
 
     assert Settings.model_fields["env"].default == "production"
+
+
+def test_storage_requires_an_active_bound_device(ctx):
+    client, _, _ = ctx
+    body = {"kind": "attachment", "objectId": OID}
+    assert client.post("/v1/storage/download-url", headers=H, json=body).status_code == 200
+    for token in ("alice-unbound", "alice-revoked-device"):
+        r = client.post("/v1/storage/download-url", headers={"Authorization": f"Bearer {token}"}, json=body)
+        assert r.status_code == 403
+        assert "signed out" in r.json()["detail"]
+
+
+# ------------------------------------------------------------ session binding
+
+import base64  # noqa: E402
+import time  # noqa: E402
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat  # noqa: E402
+
+from app.devices import bind_statement  # noqa: E402
+
+
+class TokenIdentity:
+    def custom_token(self, uid, device_id=None):
+        return f"token:{uid}:{device_id}"
+
+
+class FakeOtp:
+    identity = TokenIdentity()
+
+
+@pytest.fixture
+def bind_ctx(ctx):
+    client, _, _ = ctx
+    key = Ed25519PrivateKey.generate()
+    pub = base64.b64encode(key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
+    devices = FakeDevices()
+    devices.docs[("aliceUid", DEVICE)] = {"revoked": False, "signPublicKey": pub}
+    devices.docs[("aliceUid", "0f0f0f0f-9999-4222-8333-444444444444")] = {"revoked": True, "signPublicKey": pub}
+    main.app.dependency_overrides[main.get_devices] = lambda: devices
+    main.app.dependency_overrides[main.get_otp] = lambda: FakeOtp()
+
+    def signed(device_id=DEVICE, ts=None, uid="aliceUid", signer=key):
+        ts = int(time.time()) if ts is None else ts
+        sig = base64.b64encode(signer.sign(bind_statement(uid, device_id, ts))).decode()
+        return {"deviceId": device_id, "ts": ts, "sig": sig}
+
+    return client, signed
+
+
+def test_bind_issues_a_device_bound_token_for_a_valid_proof(bind_ctx):
+    client, signed = bind_ctx
+    r = client.post("/v1/auth/bind", headers={"Authorization": "Bearer alice-unbound"}, json=signed())
+    assert r.status_code == 200
+    assert r.json()["customToken"] == f"token:aliceUid:{DEVICE}"
+
+
+def test_bind_rejects_revoked_unknown_stale_and_forged(bind_ctx):
+    client, signed = bind_ctx
+    h = {"Authorization": "Bearer alice-unbound"}
+    revoked = "0f0f0f0f-9999-4222-8333-444444444444"
+    unknown = "0f0f0f0f-7777-4222-8333-444444444444"
+    cases = [
+        (signed(device_id=revoked), 403),  # revoked device, valid key
+        (signed(signer=Ed25519PrivateKey.generate()), 403),  # someone else's key
+        (signed(uid="mallory"), 403),  # signature for another account
+        (signed(device_id=unknown), 409),  # not registered
+        (signed(ts=int(time.time()) - 3600), 400),  # replayed / clock off
+    ]
+    for body, expected in cases:
+        assert client.post("/v1/auth/bind", headers=h, json=body).status_code == expected
+    assert client.post("/v1/auth/bind", json=signed()).status_code == 401

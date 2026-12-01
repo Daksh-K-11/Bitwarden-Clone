@@ -11,6 +11,7 @@ import '../account/account_service.dart';
 import '../attachments/attachment_service.dart';
 import '../session/session_controller.dart';
 import '../vault/application/vault_controller.dart';
+import 'background_sync.dart';
 import 'sync_engine.dart';
 
 enum SyncPhase { disabled, idle, syncing, offline, error }
@@ -66,6 +67,10 @@ class SyncController extends Notifier<SyncStatus> {
     if (keys == null || user == null || remote == null || !user.emailVerified) {
       return SyncStatus.disabled;
     }
+    // Locking (e.g. leaving the app) disposes this controller: hand any
+    // still-queued edits to background sync so they upload once online.
+    final db = ref.read(databaseProvider);
+    ref.onDispose(() => unawaited(BackgroundSync.flushIfPending(db)));
     _changesSub = ref.read(vaultRepositoryProvider).changes.listen((_) => schedule());
     _connSub = Connectivity().onConnectivityChanged.listen((r) {
       final online = !r.contains(ConnectivityResult.none) || r.isEmpty;
@@ -107,9 +112,12 @@ class SyncController extends Notifier<SyncStatus> {
 
     _running = true;
     final db = ref.read(databaseProvider);
+    await db.setValue(kForegroundSyncAtKey, DateTime.now().toUtc().toIso8601String());
     state = state.copyWith(phase: SyncPhase.syncing, pending: await db.dirtyCount());
     try {
       final identity = await ref.read(deviceIdentityProvider).ensure();
+      // Every request must come from a session bound to this device.
+      await ref.read(accountServiceProvider).ensureBoundSession();
       if (!_registrationRefreshed) {
         // Backfills the hardware tag and retires this phone's stale entries.
         try {
@@ -132,6 +140,7 @@ class SyncController extends Notifier<SyncStatus> {
       if (report.pulled > 0 || report.conflicts > 0 || report.rollbacksRejected > 0) {
         await ref.read(vaultProvider.notifier).reload();
       }
+      unawaited(BackgroundSync.ensureScheduled());
       state = SyncStatus(
         phase: SyncPhase.idle,
         lastSyncAt: DateTime.now(),
@@ -144,6 +153,12 @@ class SyncController extends Notifier<SyncStatus> {
       Log.w('sync', 'Device revoked - wiping local data');
       await ref.read(authRepositoryProvider).signOut();
       await ref.read(sessionProvider.notifier).wipeLocal();
+    } on CloudAuthException catch (e) {
+      // Cannot bind this session (not registered / clock off): keep the local
+      // vault and ask the user to sign in again; nothing is wiped.
+      Log.w('sync', 'Session not bound (${e.code})');
+      state = state.copyWith(phase: SyncPhase.error, message: e.message, pending: await db.dirtyCount());
+      if (e.code == '409' || e.code == 'unbound') await ref.read(authRepositoryProvider).signOut();
     } on VaultKeyRotatedException catch (e) {
       await ref.read(sessionProvider.notifier).replaceMaterial(e.material);
       await ref.read(sessionProvider.notifier).lock(reason: e.toString());

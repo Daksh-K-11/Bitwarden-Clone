@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # Background job loop inside the broker (reminders + permanent purges).
     jobs_enabled: bool = True
     jobs_interval_seconds: int = 3600
+    # Sync tombstones (deleted items) are kept this long, then removed. Must
+    # stay above the app's full re-sync threshold (150 days).
+    tombstone_ttl_days: int = 180
+    tombstone_sweep_interval_hours: int = 24
 
     @property
     def smtp_configured(self) -> bool:

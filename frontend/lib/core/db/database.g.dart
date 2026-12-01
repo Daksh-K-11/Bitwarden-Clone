@@ -1805,6 +1805,496 @@ class KeyValuesCompanion extends UpdateCompanion<KeyValue> {
   }
 }
 
+class $RemoteInboxTable extends RemoteInbox with TableInfo<$RemoteInboxTable, RemoteInboxData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RemoteInboxTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<RecordKind, int> kind = GeneratedColumn<int>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  ).withConverter<RecordKind>($RemoteInboxTable.$converterkind);
+  static const VerificationMeta _payloadMeta = const VerificationMeta('payload');
+  @override
+  late final GeneratedColumn<Uint8List> payload = GeneratedColumn<Uint8List>(
+    'payload',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta('revision');
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta('deleted');
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("deleted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _keyGenerationMeta = const VerificationMeta('keyGeneration');
+  @override
+  late final GeneratedColumn<int> keyGeneration = GeneratedColumn<int>(
+    'key_generation',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverUpdatedAtMeta = const VerificationMeta('serverUpdatedAt');
+  @override
+  late final GeneratedColumn<DateTime> serverUpdatedAt = GeneratedColumn<DateTime>(
+    'server_updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta('deviceId');
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    kind,
+    payload,
+    revision,
+    deleted,
+    keyGeneration,
+    createdAt,
+    serverUpdatedAt,
+    deviceId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'remote_inbox';
+  @override
+  VerificationContext validateIntegrity(Insertable<RemoteInboxData> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(_payloadMeta, payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta));
+    }
+    if (data.containsKey('revision')) {
+      context.handle(_revisionMeta, revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta));
+    } else if (isInserting) {
+      context.missing(_revisionMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(_deletedMeta, deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta));
+    }
+    if (data.containsKey('key_generation')) {
+      context.handle(
+        _keyGenerationMeta,
+        keyGeneration.isAcceptableOrUnknown(data['key_generation']!, _keyGenerationMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta, createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    if (data.containsKey('server_updated_at')) {
+      context.handle(
+        _serverUpdatedAtMeta,
+        serverUpdatedAt.isAcceptableOrUnknown(data['server_updated_at']!, _serverUpdatedAtMeta),
+      );
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(_deviceIdMeta, deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RemoteInboxData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RemoteInboxData(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      kind: $RemoteInboxTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}kind'])!,
+      ),
+      payload: attachedDatabase.typeMapping.read(DriftSqlType.blob, data['${effectivePrefix}payload']),
+      revision: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}revision'])!,
+      deleted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}deleted'])!,
+      keyGeneration: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}key_generation'])!,
+      createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at']),
+      serverUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}server_updated_at'],
+      ),
+      deviceId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}device_id']),
+    );
+  }
+
+  @override
+  $RemoteInboxTable createAlias(String alias) {
+    return $RemoteInboxTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<RecordKind, int, int> $converterkind = const EnumIndexConverter<RecordKind>(
+    RecordKind.values,
+  );
+}
+
+class RemoteInboxData extends DataClass implements Insertable<RemoteInboxData> {
+  final String id;
+  final RecordKind kind;
+  final Uint8List? payload;
+  final int revision;
+  final bool deleted;
+  final int keyGeneration;
+  final DateTime? createdAt;
+  final DateTime? serverUpdatedAt;
+  final String? deviceId;
+  const RemoteInboxData({
+    required this.id,
+    required this.kind,
+    this.payload,
+    required this.revision,
+    required this.deleted,
+    required this.keyGeneration,
+    this.createdAt,
+    this.serverUpdatedAt,
+    this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    {
+      map['kind'] = Variable<int>($RemoteInboxTable.$converterkind.toSql(kind));
+    }
+    if (!nullToAbsent || payload != null) {
+      map['payload'] = Variable<Uint8List>(payload);
+    }
+    map['revision'] = Variable<int>(revision);
+    map['deleted'] = Variable<bool>(deleted);
+    map['key_generation'] = Variable<int>(keyGeneration);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<DateTime>(createdAt);
+    }
+    if (!nullToAbsent || serverUpdatedAt != null) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt);
+    }
+    if (!nullToAbsent || deviceId != null) {
+      map['device_id'] = Variable<String>(deviceId);
+    }
+    return map;
+  }
+
+  RemoteInboxCompanion toCompanion(bool nullToAbsent) {
+    return RemoteInboxCompanion(
+      id: Value(id),
+      kind: Value(kind),
+      payload: payload == null && nullToAbsent ? const Value.absent() : Value(payload),
+      revision: Value(revision),
+      deleted: Value(deleted),
+      keyGeneration: Value(keyGeneration),
+      createdAt: createdAt == null && nullToAbsent ? const Value.absent() : Value(createdAt),
+      serverUpdatedAt: serverUpdatedAt == null && nullToAbsent ? const Value.absent() : Value(serverUpdatedAt),
+      deviceId: deviceId == null && nullToAbsent ? const Value.absent() : Value(deviceId),
+    );
+  }
+
+  factory RemoteInboxData.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RemoteInboxData(
+      id: serializer.fromJson<String>(json['id']),
+      kind: $RemoteInboxTable.$converterkind.fromJson(serializer.fromJson<int>(json['kind'])),
+      payload: serializer.fromJson<Uint8List?>(json['payload']),
+      revision: serializer.fromJson<int>(json['revision']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      keyGeneration: serializer.fromJson<int>(json['keyGeneration']),
+      createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
+      serverUpdatedAt: serializer.fromJson<DateTime?>(json['serverUpdatedAt']),
+      deviceId: serializer.fromJson<String?>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'kind': serializer.toJson<int>($RemoteInboxTable.$converterkind.toJson(kind)),
+      'payload': serializer.toJson<Uint8List?>(payload),
+      'revision': serializer.toJson<int>(revision),
+      'deleted': serializer.toJson<bool>(deleted),
+      'keyGeneration': serializer.toJson<int>(keyGeneration),
+      'createdAt': serializer.toJson<DateTime?>(createdAt),
+      'serverUpdatedAt': serializer.toJson<DateTime?>(serverUpdatedAt),
+      'deviceId': serializer.toJson<String?>(deviceId),
+    };
+  }
+
+  RemoteInboxData copyWith({
+    String? id,
+    RecordKind? kind,
+    Value<Uint8List?> payload = const Value.absent(),
+    int? revision,
+    bool? deleted,
+    int? keyGeneration,
+    Value<DateTime?> createdAt = const Value.absent(),
+    Value<DateTime?> serverUpdatedAt = const Value.absent(),
+    Value<String?> deviceId = const Value.absent(),
+  }) => RemoteInboxData(
+    id: id ?? this.id,
+    kind: kind ?? this.kind,
+    payload: payload.present ? payload.value : this.payload,
+    revision: revision ?? this.revision,
+    deleted: deleted ?? this.deleted,
+    keyGeneration: keyGeneration ?? this.keyGeneration,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
+    serverUpdatedAt: serverUpdatedAt.present ? serverUpdatedAt.value : this.serverUpdatedAt,
+    deviceId: deviceId.present ? deviceId.value : this.deviceId,
+  );
+  RemoteInboxData copyWithCompanion(RemoteInboxCompanion data) {
+    return RemoteInboxData(
+      id: data.id.present ? data.id.value : this.id,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      keyGeneration: data.keyGeneration.present ? data.keyGeneration.value : this.keyGeneration,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      serverUpdatedAt: data.serverUpdatedAt.present ? data.serverUpdatedAt.value : this.serverUpdatedAt,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteInboxData(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('payload: $payload, ')
+          ..write('revision: $revision, ')
+          ..write('deleted: $deleted, ')
+          ..write('keyGeneration: $keyGeneration, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    kind,
+    $driftBlobEquality.hash(payload),
+    revision,
+    deleted,
+    keyGeneration,
+    createdAt,
+    serverUpdatedAt,
+    deviceId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RemoteInboxData &&
+          other.id == this.id &&
+          other.kind == this.kind &&
+          $driftBlobEquality.equals(other.payload, this.payload) &&
+          other.revision == this.revision &&
+          other.deleted == this.deleted &&
+          other.keyGeneration == this.keyGeneration &&
+          other.createdAt == this.createdAt &&
+          other.serverUpdatedAt == this.serverUpdatedAt &&
+          other.deviceId == this.deviceId);
+}
+
+class RemoteInboxCompanion extends UpdateCompanion<RemoteInboxData> {
+  final Value<String> id;
+  final Value<RecordKind> kind;
+  final Value<Uint8List?> payload;
+  final Value<int> revision;
+  final Value<bool> deleted;
+  final Value<int> keyGeneration;
+  final Value<DateTime?> createdAt;
+  final Value<DateTime?> serverUpdatedAt;
+  final Value<String?> deviceId;
+  final Value<int> rowid;
+  const RemoteInboxCompanion({
+    this.id = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.keyGeneration = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RemoteInboxCompanion.insert({
+    required String id,
+    required RecordKind kind,
+    this.payload = const Value.absent(),
+    required int revision,
+    this.deleted = const Value.absent(),
+    this.keyGeneration = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       kind = Value(kind),
+       revision = Value(revision);
+  static Insertable<RemoteInboxData> custom({
+    Expression<String>? id,
+    Expression<int>? kind,
+    Expression<Uint8List>? payload,
+    Expression<int>? revision,
+    Expression<bool>? deleted,
+    Expression<int>? keyGeneration,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? serverUpdatedAt,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (kind != null) 'kind': kind,
+      if (payload != null) 'payload': payload,
+      if (revision != null) 'revision': revision,
+      if (deleted != null) 'deleted': deleted,
+      if (keyGeneration != null) 'key_generation': keyGeneration,
+      if (createdAt != null) 'created_at': createdAt,
+      if (serverUpdatedAt != null) 'server_updated_at': serverUpdatedAt,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RemoteInboxCompanion copyWith({
+    Value<String>? id,
+    Value<RecordKind>? kind,
+    Value<Uint8List?>? payload,
+    Value<int>? revision,
+    Value<bool>? deleted,
+    Value<int>? keyGeneration,
+    Value<DateTime?>? createdAt,
+    Value<DateTime?>? serverUpdatedAt,
+    Value<String?>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return RemoteInboxCompanion(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      payload: payload ?? this.payload,
+      revision: revision ?? this.revision,
+      deleted: deleted ?? this.deleted,
+      keyGeneration: keyGeneration ?? this.keyGeneration,
+      createdAt: createdAt ?? this.createdAt,
+      serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<int>($RemoteInboxTable.$converterkind.toSql(kind.value));
+    }
+    if (payload.present) {
+      map['payload'] = Variable<Uint8List>(payload.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (keyGeneration.present) {
+      map['key_generation'] = Variable<int>(keyGeneration.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (serverUpdatedAt.present) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteInboxCompanion(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('payload: $payload, ')
+          ..write('revision: $revision, ')
+          ..write('deleted: $deleted, ')
+          ..write('keyGeneration: $keyGeneration, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1813,6 +2303,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalAttachmentsTable localAttachments = $LocalAttachmentsTable(this);
   late final $RecentAccessTable recentAccess = $RecentAccessTable(this);
   late final $KeyValuesTable keyValues = $KeyValuesTable(this);
+  late final $RemoteInboxTable remoteInbox = $RemoteInboxTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
@@ -1822,6 +2313,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localAttachments,
     recentAccess,
     keyValues,
+    remoteInbox,
   ];
 }
 
@@ -2725,6 +3217,231 @@ typedef $$KeyValuesTableProcessedTableManager =
       KeyValue,
       PrefetchHooks Function()
     >;
+typedef $$RemoteInboxTableCreateCompanionBuilder =
+    RemoteInboxCompanion Function({
+      required String id,
+      required RecordKind kind,
+      Value<Uint8List?> payload,
+      required int revision,
+      Value<bool> deleted,
+      Value<int> keyGeneration,
+      Value<DateTime?> createdAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<String?> deviceId,
+      Value<int> rowid,
+    });
+typedef $$RemoteInboxTableUpdateCompanionBuilder =
+    RemoteInboxCompanion Function({
+      Value<String> id,
+      Value<RecordKind> kind,
+      Value<Uint8List?> payload,
+      Value<int> revision,
+      Value<bool> deleted,
+      Value<int> keyGeneration,
+      Value<DateTime?> createdAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<String?> deviceId,
+      Value<int> rowid,
+    });
+
+class $$RemoteInboxTableFilterComposer extends Composer<_$AppDatabase, $RemoteInboxTable> {
+  $$RemoteInboxTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<RecordKind, RecordKind, int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnWithTypeConverterFilters(column));
+
+  ColumnFilters<Uint8List> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get keyGeneration =>
+      $composableBuilder(column: $table.keyGeneration, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get serverUpdatedAt =>
+      $composableBuilder(column: $table.serverUpdatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => ColumnFilters(column));
+}
+
+class $$RemoteInboxTableOrderingComposer extends Composer<_$AppDatabase, $RemoteInboxTable> {
+  $$RemoteInboxTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<Uint8List> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get keyGeneration =>
+      $composableBuilder(column: $table.keyGeneration, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get serverUpdatedAt =>
+      $composableBuilder(column: $table.serverUpdatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => ColumnOrderings(column));
+}
+
+class $$RemoteInboxTableAnnotationComposer extends Composer<_$AppDatabase, $RemoteInboxTable> {
+  $$RemoteInboxTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<RecordKind, int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get payload => $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get revision => $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted => $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<int> get keyGeneration =>
+      $composableBuilder(column: $table.keyGeneration, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt => $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get serverUpdatedAt =>
+      $composableBuilder(column: $table.serverUpdatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId => $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$RemoteInboxTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RemoteInboxTable,
+          RemoteInboxData,
+          $$RemoteInboxTableFilterComposer,
+          $$RemoteInboxTableOrderingComposer,
+          $$RemoteInboxTableAnnotationComposer,
+          $$RemoteInboxTableCreateCompanionBuilder,
+          $$RemoteInboxTableUpdateCompanionBuilder,
+          (RemoteInboxData, BaseReferences<_$AppDatabase, $RemoteInboxTable, RemoteInboxData>),
+          RemoteInboxData,
+          PrefetchHooks Function()
+        > {
+  $$RemoteInboxTableTableManager(_$AppDatabase db, $RemoteInboxTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$RemoteInboxTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$RemoteInboxTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$RemoteInboxTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<RecordKind> kind = const Value.absent(),
+                Value<Uint8List?> payload = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> keyGeneration = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteInboxCompanion(
+                id: id,
+                kind: kind,
+                payload: payload,
+                revision: revision,
+                deleted: deleted,
+                keyGeneration: keyGeneration,
+                createdAt: createdAt,
+                serverUpdatedAt: serverUpdatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required RecordKind kind,
+                Value<Uint8List?> payload = const Value.absent(),
+                required int revision,
+                Value<bool> deleted = const Value.absent(),
+                Value<int> keyGeneration = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteInboxCompanion.insert(
+                id: id,
+                kind: kind,
+                payload: payload,
+                revision: revision,
+                deleted: deleted,
+                keyGeneration: keyGeneration,
+                createdAt: createdAt,
+                serverUpdatedAt: serverUpdatedAt,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RemoteInboxTable, RemoteInboxData>(table),
+                  BaseReferences<_$AppDatabase, $RemoteInboxTable, RemoteInboxData>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RemoteInboxTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RemoteInboxTable,
+      RemoteInboxData,
+      $$RemoteInboxTableFilterComposer,
+      $$RemoteInboxTableOrderingComposer,
+      $$RemoteInboxTableAnnotationComposer,
+      $$RemoteInboxTableCreateCompanionBuilder,
+      $$RemoteInboxTableUpdateCompanionBuilder,
+      (RemoteInboxData, BaseReferences<_$AppDatabase, $RemoteInboxTable, RemoteInboxData>),
+      RemoteInboxData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2735,4 +3452,5 @@ class $AppDatabaseManager {
       $$LocalAttachmentsTableTableManager(_db, _db.localAttachments);
   $$RecentAccessTableTableManager get recentAccess => $$RecentAccessTableTableManager(_db, _db.recentAccess);
   $$KeyValuesTableTableManager get keyValues => $$KeyValuesTableTableManager(_db, _db.keyValues);
+  $$RemoteInboxTableTableManager get remoteInbox => $$RemoteInboxTableTableManager(_db, _db.remoteInbox);
 }

@@ -51,6 +51,8 @@ class CurrentUser:
     email_verified: bool
     email: str = ""
     pending_deletion: bool = False
+    # Device this session is bound to (`did` claim in tokens we mint).
+    device_id: str | None = None
 
 
 class TokenVerifier:
@@ -75,6 +77,7 @@ class TokenVerifier:
             email_verified=bool(claims.get("email_verified")),
             email=(claims.get("email") or "").lower(),
             pending_deletion=claims.get("pendingDeletion") is True,
+            device_id=claims.get("did") if isinstance(claims.get("did"), str) else None,
         )
 
     def verify_app_check(self, token: str) -> None:
@@ -113,6 +116,21 @@ class RateLimiter:
 rate_limiter = RateLimiter()
 
 
+def require_app_check(
+    x_firebase_appcheck: str | None = Header(default=None),
+    settings: Settings = Depends(get_settings),
+    verifier: TokenVerifier = Depends(get_verifier),
+) -> None:
+    """When enabled, only the genuine app (Play Integrity / App Attest; debug
+    tokens for registered dev builds) may call the API - including the
+    unauthenticated email endpoints, so bots cannot use us to send mail."""
+    if not settings.require_app_check:
+        return
+    if not x_firebase_appcheck:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "App verification failed")
+    verifier.verify_app_check(x_firebase_appcheck)
+
+
 def current_user(
     authorization: str | None = Header(default=None),
     x_firebase_appcheck: str | None = Header(default=None),
@@ -124,10 +142,7 @@ def current_user(
     user = verifier.verify_id_token(authorization.removeprefix("Bearer ").strip())
     if settings.require_email_verified and not user.email_verified:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Email address not verified")
-    if settings.require_app_check:
-        if not x_firebase_appcheck:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "App verification failed")
-        verifier.verify_app_check(x_firebase_appcheck)
+    require_app_check(x_firebase_appcheck, settings, verifier)
     rate_limiter.check(user.uid, settings.rate_limit_per_minute)
     return user
 

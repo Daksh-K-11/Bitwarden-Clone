@@ -756,18 +756,29 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
             icon: _fileIcon(a.mimeType),
             title: a.fileName,
             subtitle: _formatSize(a.size),
-            trailing: IconButton(
-              tooltip: 'Remove',
-              icon: Icon(Icons.delete_outline_rounded, color: c.danger),
-              onPressed: () => setState(() {
-                _item = _item.copyWith(attachments: _item.attachments.where((x) => x.id != a.id).toList());
-                if (_addedAttachments.remove(a)) {
-                  ref.read(attachmentServiceProvider).delete(a);
-                } else {
-                  _removedAttachments.add(a);
-                }
-                _dirty = true;
-              }),
+            onTap: () => _renameAttachment(a),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Rename',
+                  icon: Icon(Icons.drive_file_rename_outline_rounded, color: c.textMuted),
+                  onPressed: () => _renameAttachment(a),
+                ),
+                IconButton(
+                  tooltip: 'Remove',
+                  icon: Icon(Icons.delete_outline_rounded, color: c.danger),
+                  onPressed: () => setState(() {
+                    _item = _item.copyWith(attachments: _item.attachments.where((x) => x.id != a.id).toList());
+                    if (_addedAttachments.remove(a)) {
+                      ref.read(attachmentServiceProvider).delete(a);
+                    } else {
+                      _removedAttachments.add(a);
+                    }
+                    _dirty = true;
+                  }),
+                ),
+              ],
             ),
           ),
         SettingsTile(
@@ -783,15 +794,19 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
   Future<void> _addAttachments(int max) async {
     try {
       final files = await LockGuard.run(ref, () => FilePicker.pickFiles(dialogTitle: 'Attach files'));
-      for (final f in files) {
+      for (final (i, f) in files.indexed) {
         final size = await f.length() ?? 0;
         if (size > max * 1024 * 1024) throw AttachmentException('${f.name} exceeds the $max MB limit');
+        if (!mounted) return;
+        // Name it before it is encrypted (dismissing the sheet skips the file).
+        final name = await _askFileName(f.name, position: files.length > 1 ? (i + 1, files.length) : null);
+        if (name == null) continue;
         final bytes = await f.readAsBytes();
         if (!mounted) return;
         final meta = await runBusy(
           context,
-          files.length > 1 ? 'Encrypting ${f.name}…' : 'Encrypting file…',
-          () => ref.read(attachmentServiceProvider).add(itemId: _item.id, fileName: f.name, bytes: bytes),
+          files.length > 1 ? 'Encrypting $name…' : 'Encrypting file…',
+          () => ref.read(attachmentServiceProvider).add(itemId: _item.id, fileName: name, bytes: bytes),
         );
         bytes.fillRange(0, bytes.length, 0);
         if (!mounted) return;
@@ -804,6 +819,35 @@ class _ItemEditScreenState extends ConsumerState<ItemEditScreen> {
     } catch (e) {
       if (mounted) showError(context, e);
     }
+  }
+
+  /// Asks for an attachment's name. Returns null when dismissed. The
+  /// extension is kept; [position] is (n, total) when naming several files.
+  Future<String?> _askFileName(String current, {(int, int)? position, bool rename = false}) async {
+    final (stem, ext) = splitFileName(current);
+    final keep = ext.isEmpty ? null : 'The $ext extension is kept so the file opens correctly.';
+    final input = await showTextSheet(
+      context,
+      title: rename ? 'Rename file' : 'Name this file',
+      message: [if (position != null) 'File ${position.$1} of ${position.$2}', ?keep].join(' · '),
+      icon: Icons.drive_file_rename_outline_rounded,
+      initial: stem,
+      label: 'File name',
+      confirm: rename ? 'Rename' : 'Attach',
+    );
+    return input == null ? null : renamedFileName(input, current);
+  }
+
+  Future<void> _renameAttachment(AttachmentMeta a) async {
+    final name = await _askFileName(a.fileName, rename: true);
+    if (name == null || name == a.fileName || !mounted) return;
+    final renamed = a.copyWith(fileName: name);
+    setState(() {
+      _item = _item.copyWith(attachments: [for (final x in _item.attachments) x.id == a.id ? renamed : x]);
+      final i = _addedAttachments.indexWhere((x) => x.id == a.id);
+      if (i >= 0) _addedAttachments[i] = renamed;
+      _dirty = true;
+    });
   }
 
   static IconData _fileIcon(String mime) => mime.startsWith('image/')

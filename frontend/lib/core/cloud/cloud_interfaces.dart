@@ -45,7 +45,16 @@ abstract interface class AuthRepository {
   /// token plus whether the account is scheduled for deletion. There is no
   /// account password: the email code proves identity, the master password
   /// (never sent anywhere) protects the vault.
-  Future<CodeVerification> verifyCode(String email, String code);
+  /// The session is bound to [deviceId] (see [bindSession]).
+  Future<CodeVerification> verifyCode(String email, String code, {required String deviceId});
+
+  /// The device this session is bound to (`did` claim), or null.
+  Future<String?> sessionDeviceId();
+
+  /// Re-binds the current session to [deviceId] with proof of its signing
+  /// key ([signature] over the bind statement at unix time [ts]). Throws
+  /// [CloudAuthException] with code '403' if the device is revoked.
+  Future<void> bindSession({required String deviceId, required int ts, required String signature});
 
   /// Completes sign-in with the token from [verifyCode].
   Future<CloudUser> signInWithToken(String token);

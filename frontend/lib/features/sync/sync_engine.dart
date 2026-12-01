@@ -37,7 +37,14 @@ abstract final class SyncKeys {
   static const cursor = 'sync.cursor';
   static const lastSyncAt = 'sync.lastSyncAt';
   static const lastDeviceTouch = 'sync.lastDeviceTouch';
+  static const lastBackgroundSyncAt = 'sync.lastBackgroundSyncAt';
 }
+
+/// The server garbage-collects tombstones after 180 days (backend
+/// `tombstone_ttl_days`). A device whose last pull is older than this misses
+/// those deletions, so it re-downloads everything and drops records the
+/// server no longer has. The 30-day margin covers clock skew and slow jobs.
+const kFullResyncAfter = Duration(days: 150);
 
 /// Bidirectional, conflict-aware synchronisation of *encrypted* records.
 ///
@@ -115,11 +122,22 @@ class SyncEngine {
       await remote.putKeyMaterial(uid, localMaterial);
     }
 
-    // 3. Pull.
+    // 3a. Changes downloaded in the background while locked: authenticate
+    // and apply them now, through the same checks as a live pull.
+    await _drainInbox(keys, report);
+
+    // 3b. Pull.
     var cursor = SyncCursor.decode(await db.getValue(SyncKeys.cursor));
+    if (cursor != null && await _isStale()) {
+      Log.d('sync', 'Long time offline - full re-sync');
+      cursor = null;
+    }
+    final full = cursor == null;
+    final seen = <String>{};
     while (true) {
       final page = await remote.fetchChanges(uid, since: cursor, limit: _pageSize);
       for (final r in page.records) {
+        seen.add(r.id);
         try {
           await _applyRemote(r, keys, report);
         } catch (e) {
@@ -131,6 +149,7 @@ class SyncEngine {
       if (cursor != null) await db.setValue(SyncKeys.cursor, cursor.encode());
       if (!page.hasMore) break;
     }
+    if (full) await _dropVanished(seen, report);
 
     // 4. Push.
     for (final rec in await db.dirtyRecords()) {
@@ -148,12 +167,106 @@ class SyncEngine {
     return report;
   }
 
+  /// Background sync while the vault is locked - no keys in memory.
+  ///
+  /// Uploads queued local changes (already encrypted) and stages incoming
+  /// changes, still encrypted and untrusted, in the inbox. It never decrypts,
+  /// never resolves conflicts and never touches key material: anything that
+  /// needs the vault key waits for the next unlock.
+  Future<SyncReport> runLocked({required String uid, required VaultKeyMaterial localMaterial}) async {
+    final report = SyncReport();
+    final me = await remote.getDevice(uid, deviceId);
+    if (me == null || me.revoked) return report; // registration / wipe happen in the foreground
+    final remoteMaterial = await remote.fetchKeyMaterial(uid);
+    if (remoteMaterial == null ||
+        remoteMaterial.vaultId != localMaterial.vaultId ||
+        remoteMaterial.keyGeneration != localMaterial.keyGeneration) {
+      return report; // key changes need the master password
+    }
+
+    // Pull into the inbox. A full re-sync needs reconciliation with keys, so
+    // a missing or stale cursor is left for the foreground.
+    var cursor = SyncCursor.decode(await db.getValue(SyncKeys.cursor));
+    if (cursor != null && !await _isStale()) {
+      while (true) {
+        final page = await remote.fetchChanges(uid, since: cursor, limit: _pageSize);
+        for (final r in page.records) {
+          await db.stageRemote(
+            RemoteInboxData(
+              id: r.id,
+              kind: r.kind,
+              payload: r.payload,
+              revision: r.revision,
+              deleted: r.deleted,
+              keyGeneration: r.keyGeneration,
+              createdAt: r.createdAt,
+              serverUpdatedAt: r.serverUpdatedAt,
+              deviceId: r.deviceId,
+            ),
+          );
+          report.pulled++;
+        }
+        cursor = page.nextCursor ?? cursor;
+        if (cursor != null) await db.setValue(SyncKeys.cursor, cursor.encode());
+        if (!page.hasMore) break;
+      }
+      await db.setValue(SyncKeys.lastSyncAt, DateTime.now().toUtc().toIso8601String());
+    }
+
+    // Push. Skip records with a newer remote version waiting in the inbox:
+    // that is a conflict, and merging needs the vault key.
+    for (final rec in await db.dirtyRecords()) {
+      if (await db.inboxHas(rec.id)) continue;
+      await _pushOne(uid, rec, null, report, allowRetry: false);
+    }
+    await db.setValue(SyncKeys.lastBackgroundSyncAt, DateTime.now().toUtc().toIso8601String());
+    return report;
+  }
+
+  Future<bool> _isStale() async {
+    final last = DateTime.tryParse(await db.getValue(SyncKeys.lastSyncAt) ?? '');
+    return last != null && DateTime.now().toUtc().difference(last) > kFullResyncAfter;
+  }
+
+  Future<void> _drainInbox(VaultKeys keys, SyncReport report) async {
+    for (final row in await db.inbox()) {
+      final r = RemoteRecord(
+        id: row.id,
+        kind: row.kind,
+        payload: row.payload,
+        revision: row.revision,
+        deleted: row.deleted,
+        keyGeneration: row.keyGeneration,
+        serverUpdatedAt: row.serverUpdatedAt,
+        createdAt: row.createdAt,
+        deviceId: row.deviceId,
+      );
+      try {
+        await _applyRemote(r, keys, report);
+      } catch (e) {
+        report.failedRecords++;
+        Log.w('sync', 'Could not apply staged ${r.id} (${e.runtimeType})');
+      }
+      await db.removeFromInbox(row.id, row.revision);
+    }
+  }
+
+  /// After a full pull: synced records the server no longer has were deleted
+  /// and their tombstones garbage-collected. Unsynced local work is kept.
+  Future<void> _dropVanished(Set<String> seen, SyncReport report) async {
+    for (final local in await db.allRecords()) {
+      if (local.dirty || local.revision == 0 || seen.contains(local.id)) continue;
+      await (db.delete(db.vaultRecords)..where((r) => r.id.equals(local.id))).go();
+      report.pulled++;
+    }
+  }
+
   // ------------------------------------------------------------------ push
 
   Future<void> _pushOne(
     String uid,
     VaultRecord rec,
-    VaultKeys keys,
+    VaultKeys? keys,
     SyncReport report, {
     required bool allowRetry,
   }) async {
@@ -203,6 +316,8 @@ class SyncEngine {
           );
         });
       case PushOutcome.conflict:
+        // Locked (background) runs cannot merge; the next unlocked sync will.
+        if (keys == null) return;
         await _resolveConflict(rec, res.remote!, keys, report);
         final after = await db.recordById(rec.id);
         if (allowRetry && after != null && after.dirty) {

@@ -115,6 +115,7 @@ class FakeRemote implements RemoteVaultStore {
       kxPublicKey: d.kxPublicKey,
       registrationSignature: d.registrationSignature,
       revoked: true,
+      hwTag: d.hwTag,
     );
   }
 

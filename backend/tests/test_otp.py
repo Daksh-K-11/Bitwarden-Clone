@@ -49,7 +49,7 @@ class FakeIdentity:
     def uid_for_email(self, email):
         return self.users.setdefault(email, f"uid{len(self.users) + 1}")
 
-    def custom_token(self, uid):
+    def custom_token(self, uid, device_id=None):
         return f"token-for-{uid}"
 
     def set_pending_deletion(self, uid, pending):
@@ -182,6 +182,9 @@ class MemDeletions(MemStore):
         return list(self.d.items())
 
 
+DEVICE = "0f0f0f0f-1111-4222-8333-444444444444"
+
+
 @pytest.fixture
 def client():
     svc, clock = make()
@@ -207,9 +210,9 @@ def test_endpoints_issue_custom_token(client):
     c, svc, *_ = client
     r = c.post("/v1/auth/email/start", json={"email": "alice@example.com"})
     assert r.status_code == 200 and r.json()["sent"] is True
-    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": code_for(svc)})
+    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": code_for(svc), "deviceId": DEVICE})
     assert r.json() == {"customToken": "token-for-uid1", "pendingDeletion": None}
-    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": "123456"})
+    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": "123456", "deviceId": DEVICE})
     assert r.status_code == 400
 
 
@@ -230,7 +233,7 @@ def test_delete_schedules_with_grace_then_purges(client):
     # Signing in again reports the pending deletion.
     clock.t += 120
     svc.start("alice@example.com")
-    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": code_for(svc)})
+    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": code_for(svc), "deviceId": DEVICE})
     assert r.json()["pendingDeletion"] is not None
 
     # Day 15: exactly one reminder.
@@ -267,3 +270,18 @@ def test_start_fresh_purges_old_data_but_keeps_account(client):
     assert "uid1" not in svc.identity.pending and deletion.status("uid1") is None
     # Restore/start-fresh only apply to scheduled accounts.
     assert c.post("/v1/account/restore", headers={"Authorization": "Bearer alice"}).status_code == 404
+
+
+def test_verify_requires_a_device_id(client):
+    c, svc = client[0], client[1]
+    c.post("/v1/auth/email/start", json={"email": "alice@example.com"})
+    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": code_for(svc)})
+    assert r.status_code == 422
+
+
+def test_email_endpoints_require_app_check_when_enabled(client):
+    c = client[0]
+    main.app.dependency_overrides[get_settings] = lambda: Settings(require_app_check=True)
+    assert c.post("/v1/auth/email/start", json={"email": "alice@example.com"}).status_code == 401
+    r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": "123456", "deviceId": DEVICE})
+    assert r.status_code == 401
