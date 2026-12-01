@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,7 +101,17 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
 
     return Scaffold(
       drawer: const VaultDrawer(),
-      floatingActionButton: inTrash || selecting
+      // Selection actions live in a dock at the bottom: always in reach,
+      // however far down the list the selected item is.
+      floatingActionButtonLocation: selecting ? FloatingActionButtonLocation.centerFloat : null,
+      floatingActionButton: selecting
+          ? _SelectionDock(
+              key: const ValueKey('dock'),
+              count: _selected.length,
+              onClose: () => setState(_selected.clear),
+              actions: _selectionActions(inTrash, inArchive: filter.section == VaultSection.archive),
+            )
+          : inTrash
           ? null
           : FloatingActionButton.extended(
               onPressed: _add,
@@ -117,48 +129,37 @@ class _VaultScreenState extends ConsumerState<VaultScreen> {
             SliverSafeArea(
               bottom: false,
               sliver: SliverToBoxAdapter(
-                child: AnimatedSwitcher(
-                  duration: Motion.fast,
-                  child: selecting
-                      ? _SelectionBar(
-                          key: const ValueKey('sel'),
-                          count: _selected.length,
-                          onClose: () => setState(_selected.clear),
-                          actions: _selectionActions(inTrash, inArchive: filter.section == VaultSection.archive),
-                        )
-                      : Padding(
-                          key: const ValueKey('head'),
-                          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-                          child: Row(
-                            children: [
-                              Builder(
-                                builder: (ctx) => IconButton(
-                                  tooltip: 'Folders & filters',
-                                  icon: const Icon(Icons.menu_rounded),
-                                  onPressed: () => Scaffold.of(ctx).openDrawer(),
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  home ? 'Vault' : _title(filter, vault),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.t.headlineSmall,
-                                ),
-                              ),
-                              _SyncIndicator(status: sync),
-                              IconButton(
-                                tooltip: 'Lock now',
-                                icon: const Icon(Icons.lock_outline_rounded),
-                                onPressed: () {
-                                  HapticFeedback.mediumImpact();
-                                  ref.read(sessionProvider.notifier).lock();
-                                },
-                              ),
-                            ],
-                          ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                  child: Row(
+                    children: [
+                      Builder(
+                        builder: (ctx) => IconButton(
+                          tooltip: 'Folders & filters',
+                          icon: const Icon(Icons.menu_rounded),
+                          onPressed: () => Scaffold.of(ctx).openDrawer(),
                         ),
+                      ),
+                      const SizedBox(width: 2),
+                      Expanded(
+                        child: Text(
+                          home ? 'Vault' : _title(filter, vault),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.t.headlineSmall,
+                        ),
+                      ),
+                      _SyncIndicator(status: sync),
+                      IconButton(
+                        tooltip: 'Lock now',
+                        icon: const Icon(Icons.lock_outline_rounded),
+                        onPressed: () {
+                          HapticFeedback.mediumImpact();
+                          ref.read(sessionProvider.notifier).lock();
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -843,24 +844,50 @@ class _FilterSheet extends ConsumerWidget {
   }
 }
 
-class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({super.key, required this.count, required this.onClose, required this.actions});
+/// Floating bottom dock shown while items are selected.
+class _SelectionDock extends StatelessWidget {
+  const _SelectionDock({super.key, required this.count, required this.onClose, required this.actions});
   final int count;
   final VoidCallback onClose;
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-    child: Row(
-      children: [
-        IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close_rounded), onPressed: onClose),
-        Text('$count selected', style: context.t.titleMedium),
-        const Spacer(),
-        ...actions,
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: math.min(520, MediaQuery.sizeOf(context).width - 2 * Space.page)),
+      child: Material(
+        color: c.surface2,
+        elevation: 6,
+        shadowColor: c.shadow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.xl),
+          side: BorderSide(color: c.hairline),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            children: [
+              IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close_rounded), onPressed: onClose),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: Motion.fast,
+                  child: Text(
+                    '$count selected',
+                    key: ValueKey(count),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.t.titleSmall,
+                  ),
+                ),
+              ),
+              ...actions,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Notice extends StatelessWidget {
