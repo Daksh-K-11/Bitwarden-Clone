@@ -1,0 +1,12 @@
+
+.git
+.gitignore
+**/.env
+**/.env.*
+**/service-account.json
+**/__pycache__
+**/.pytest_cache
+**/.dart_tool
+**/build
+frontend/
+venv/
