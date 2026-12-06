@@ -73,7 +73,7 @@ class Clock:
         return self.t
 
 
-def make(settings=None):
+def make(settings=None, domain_ok=True):
     clock = Clock()
     svc = OtpService(
         settings=settings or Settings(),
@@ -82,6 +82,7 @@ def make(settings=None):
         identity=FakeIdentity(),
         pepper=b"p" * 32,
         clock=clock,
+        domain_check=lambda _d: domain_ok,
     )
     return svc, clock
 
@@ -285,3 +286,43 @@ def test_email_endpoints_require_app_check_when_enabled(client):
     assert c.post("/v1/auth/email/start", json={"email": "alice@example.com"}).status_code == 401
     r = c.post("/v1/auth/email/verify", json={"email": "alice@example.com", "code": "123456", "deviceId": DEVICE})
     assert r.status_code == 401
+
+
+def test_undeliverable_domain_is_rejected_before_sending():
+    svc, _ = make()
+    svc.domain_check = lambda d: d != "gmial.con"
+    with pytest.raises(HTTPException) as e:
+        svc.start("someone@gmial.con")
+    assert e.value.status_code == 422
+    assert "typo" in e.value.detail
+    assert svc.mailer.sent == [] if hasattr(svc.mailer, "sent") else True
+    svc.start("someone@gmail.com")  # real domains still work
+
+
+def test_refused_recipient_is_reported_as_a_typo():
+    import smtplib
+
+    svc, _ = make()
+
+    def refuse(*_a, **_k):
+        raise smtplib.SMTPRecipientsRefused({"x@example.com": (550, b"no such user")})
+
+    svc.mailer.send_code = refuse
+    with pytest.raises(HTTPException) as e:
+        svc.start("x@example.com")
+    assert e.value.status_code == 422
+
+
+def test_token_signing_failure_is_a_clear_503():
+    from app.email_otp import FirebaseIdentity
+
+    import firebase_admin.auth as fa
+
+    orig = fa.create_custom_token
+    fa.create_custom_token = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("signBlob denied"))
+    try:
+        with pytest.raises(HTTPException) as e:
+            FirebaseIdentity.__new__(FirebaseIdentity).custom_token("uid1", "0f0f0f0f-1111-4222-8333-444444444444")
+        assert e.value.status_code == 503
+    finally:
+        fa.create_custom_token = orig

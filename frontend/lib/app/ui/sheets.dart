@@ -626,7 +626,13 @@ class OtpBoxes extends StatelessWidget {
           ),
         ),
         GestureDetector(
-          onTap: focus.requestFocus,
+          onTap: () {
+            if (focus.hasFocus) {
+              SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+            } else {
+              focus.requestFocus();
+            }
+          },
           child: ListenableBuilder(
             listenable: Listenable.merge([controller, focus]),
             builder: (context, _) {

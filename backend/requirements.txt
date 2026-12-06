@@ -7,3 +7,4 @@ pydantic-settings>=2.16
 pytest>=9.2
 httpx>=0.28
 cryptography>=43
+dnspython>=2.6

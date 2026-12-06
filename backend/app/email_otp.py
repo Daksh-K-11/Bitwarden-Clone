@@ -42,6 +42,38 @@ def normalize_email(raw: str) -> str:
     return email
 
 
+def domain_accepts_mail(domain: str) -> bool:
+    """False only when DNS says the domain cannot receive email (it does not
+    exist, has no MX/A record, or publishes a "null MX"). Lookup failures and
+    timeouts return True: never block a real user because DNS was slow."""
+    try:
+        import dns.exception
+        import dns.resolver
+    except ImportError:  # dependency missing: skip the check
+        return True
+    resolver = dns.resolver.Resolver()
+    resolver.lifetime = 3.0
+    try:
+        answers = resolver.resolve(domain, "MX")
+        hosts = [str(r.exchange).rstrip(".") for r in answers]
+        return any(hosts)  # RFC 7505 null MX ("0 .") = no mail accepted
+    except dns.resolver.NXDOMAIN:
+        return False
+    except dns.resolver.NoAnswer:
+        # No MX: mail falls back to the domain's own address (RFC 5321).
+        for rtype in ("A", "AAAA"):
+            try:
+                resolver.resolve(domain, rtype)
+                return True
+            except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN):
+                continue
+            except dns.exception.DNSException:
+                return True
+        return False
+    except dns.exception.DNSException:
+        return True
+
+
 # --------------------------------------------------------------- interfaces
 
 
@@ -108,7 +140,16 @@ class FirebaseIdentity:
         from firebase_admin import auth
 
         # `did` binds the session to one device (see app/devices.py).
-        token = auth.create_custom_token(uid, {"did": device_id} if device_id else None)
+        try:
+            token = auth.create_custom_token(uid, {"did": device_id} if device_id else None)
+        except Exception as exc:  # noqa: BLE001
+            # Typical on Cloud Run without a key file: the runtime service
+            # account needs "Service Account Token Creator" on itself and the
+            # IAM Service Account Credentials API enabled (it signs via IAM).
+            log.error("sign-in token signing failed: %s: %s", type(exc).__name__, str(exc)[:300])
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "Sign-in is temporarily unavailable. Please try again later."
+            ) from None
         return token.decode() if isinstance(token, bytes) else token
 
     def set_pending_deletion(self, uid: str, pending: bool) -> None:
@@ -205,6 +246,7 @@ class OtpService:
     identity: Identity
     pepper: bytes
     clock: Callable[[], float] = time.time
+    domain_check: Callable[[str], bool] = domain_accepts_mail
 
     @staticmethod
     def _key(email: str) -> str:
@@ -228,6 +270,14 @@ class OtpService:
             hour_start, hour_count = now, 0
         if hour_count >= s.otp_max_per_hour:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many codes requested. Try again later.")
+        # Catches typos like "gmial.con" before anything is sent. (A wrong
+        # name at a real provider is only bounced later and cannot be seen
+        # here.) Domain-level only, so it reveals nothing about accounts.
+        if not self.domain_check(email.rsplit("@", 1)[1]):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "That email domain can't receive email. Check the address for typos.",
+            )
 
         code = f"{secrets.randbelow(10**6):06d}"
         self.store.put(
@@ -243,6 +293,12 @@ class OtpService:
         )
         try:
             self.mailer.send_code(email, code, s.otp_ttl_seconds // 60)
+        except smtplib.SMTPRecipientsRefused:
+            log.info("mail refused for recipient key=%s", key[:12])
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "That address can't receive email. Check it for typos.",
+            ) from None
         except Exception as exc:  # noqa: BLE001
             log.error("mail delivery failed: %s", type(exc).__name__)
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not send the email. Try again shortly.") from None

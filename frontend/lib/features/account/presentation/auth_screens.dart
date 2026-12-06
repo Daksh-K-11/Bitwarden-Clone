@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/util/email_typos.dart';
 import '../../../core/util/user_errors.dart';
 import '../../../app/common_widgets.dart';
 import '../../../app/providers.dart';
@@ -144,7 +145,30 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             prefixIcon: Icon(Icons.alternate_email_rounded, size: 20),
           ),
         ),
-        const SizedBox(height: 16),
+        Builder(
+          builder: (context) {
+            final fix = suggestEmailFix(_email.text);
+            return AnimatedSize(
+              duration: Motion.fast,
+              child: fix == null
+                  ? const SizedBox(width: double.infinity, height: 16)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 6),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => setState(() {
+                            _email.text = fix;
+                            _email.selection = TextSelection.collapsed(offset: fix.length);
+                          }),
+                          icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                          label: Text('Did you mean $fix?', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ),
+            );
+          },
+        ),
         PrimaryButton(label: 'Continue', busy: _busy, onPressed: _valid ? _send : null),
         const SizedBox(height: Space.xl),
         Row(
@@ -243,14 +267,18 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
       HapticFeedback.heavyImpact();
       if (mounted) {
         setState(() {
+          _busy = false;
           _error = userMessage(e);
           _errorTick++;
           _code.clear();
         });
-        _focus.requestFocus();
+        _focus.unfocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focus.requestFocus();
+        });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _busy) setState(() => _busy = false);
     }
   }
 
@@ -314,6 +342,14 @@ class _CodeEntryScreenState extends ConsumerState<CodeEntryScreen> {
             style: TextButton.styleFrom(foregroundColor: c.textFaint),
             onPressed: () => context.pop(),
             child: const Text('Use a different email'),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            "No email after a minute? Check spam, and check the address above for typos.",
+            textAlign: TextAlign.center,
+            style: context.t.bodySmall?.copyWith(color: c.textFaint),
           ),
         ),
       ],
